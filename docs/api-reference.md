@@ -35,10 +35,10 @@
 
 ### `get_layer` · 只读
 
-获取单个图层的全部属性 (完整 JSON)。
+获取单个图层的全部属性 (完整 JSON)。用 id，或用 wall + role 指定模板中的位置 (例如 wall=left, role=title)。
 
 ```json
-{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}
+{"type":"object","properties":{"id":{"type":"string"},"wall":{"type":"string"},"role":{"type":"string"}}}
 ```
 
 ### `get_wall` · 只读
@@ -55,10 +55,10 @@
 
 ### `get_property_schema` · 只读
 
-获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background)，用于 update_layer 等命令的 patch。
+获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background / track_clip / track)，用于 update_layer 等命令的 patch。
 
 ```json
-{"type":"object","properties":{"kind":{"type":"string","enum":["layer","text","clip","fill","wall_background"]}},"required":["kind"]}
+{"type":"object","properties":{"kind":{"type":"string","enum":["layer","text","clip","fill","wall_background","track_clip","track"]}},"required":["kind"]}
 ```
 
 ### `get_catalog` · 只读
@@ -199,15 +199,15 @@
 添加程序化动效图层 (默认铺满整面墙，叠加在背景上)。
 
 ```json
-{"type":"object","properties":{"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"effect":{"type":"string","enum":["flow_gradient","particles","light_sweep","aurora","dot_grid"]},"properties":{"type":"object"}},"required":["wall","effect"]}
+{"type":"object","properties":{"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"effect":{"type":"string","enum":["flow_gradient","particles","light_sweep","aurora","dot_grid","starfield","plexus","waves","smoke","rays","grid","ripple","hexgrid","confetti","datastream"]},"properties":{"type":"object"}},"required":["wall","effect"]}
 ```
 
 ### `update_layer`
 
-修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {"x":960,"y":400,"opacity":0.9}、{"text.text":"新标题","text.size":140,"text.color":"#FFD27A"}、{"scale":1.2,"rotation":-5}。全部字段见 get_property_schema(kind=layer)。
+修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {"x":960,"y":400,"opacity":0.9}、{"text.text":"新标题","text.size":140,"text.color":"#FFD27A"}、{"scale":1.2,"rotation":-5}。全部字段见 get_property_schema(kind=layer)。图层用 id 指定，或用 wall + role 指定模板中的位置 (title 标题 / subtitle 副标题 / english / logo / statN …)。
 
 ```json
-{"type":"object","properties":{"id":{"type":"string"},"patch":{"type":"object"}},"required":["id","patch"]}
+{"type":"object","properties":{"id":{"type":"string"},"wall":{"type":"string"},"role":{"type":"string"},"patch":{"type":"object"}},"required":["patch"]}
 ```
 
 ### `delete_layer`
@@ -516,6 +516,17 @@
 ```
 
 
+## 墙面
+
+### `set_region_mode`
+
+设置区域对模板的跟随方式：follow 跟随模板 (换模板时换外观，用户改过的文字/图片按角色保留，用户自己加的图层保留) / custom 自定义 (以当前外观为准，换模板不改动它) / locked 锁定 (换模板和编辑都不改变它)。forget_user_content=true 清除为该区域保留的用户内容。
+
+```json
+{"type":"object","properties":{"region":{"type":"string","enum":["left","right","center","bar_left","bar_right"]},"mode":{"type":"string","enum":["follow","custom","locked"]},"forget_user_content":{"type":"boolean"}},"required":["region","mode"]}
+```
+
+
 ## 预设库
 
 ### `list_library` · 只读
@@ -536,10 +547,10 @@
 
 ### `apply_template`
 
-套用模板 (替换左右墙、中墙两侧区域等模板涉及区域的背景与图层，可撤销)。name 为模板名称或 id (list_library category=templates)。模板会按当前场地尺寸自动适配。
+套用模板 (替换模板涉及区域的背景与图层，可撤销)。name 为模板名称或 id (list_library category=templates)。regions 可只套用部分区域，例如 ["left"] 只换左墙 (此时不改变左右墙联动和中墙填充)。模板会按当前场地尺寸自动适配。
 
 ```json
-{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+{"type":"object","properties":{"name":{"type":"string"},"regions":{"type":"array","items":{"type":"string","enum":["left","right","bar_left","bar_right","center"]}}},"required":["name"]}
 ```
 
 ### `save_template`
@@ -579,5 +590,231 @@
 
 ```json
 {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+```
+
+
+## 预设库
+
+### `create_effect_preset`
+
+新建或修改 (传 id) 用户特效预设：effect 动效类型 (flow_gradient 流动渐变 / particles 粒子光斑 / light_sweep 光带扫光 / aurora 极光 / dot_grid 点阵 / starfield 星空穿梭 / plexus 粒子连线 / waves 流光丝带 / smoke 烟雾云海 / rays 光束圣光 / grid 科技网格 / ripple 水波涟漪 / hexgrid 六边形脉冲 / confetti 彩纸花瓣 / datastream 数据流)，fx [速度,密度,大小,强度] (0~3)，colors 4 色 (3 主色 + 底色)，blend 作为图层时的混合模式。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"category":{"type":"string"},"effect":{"type":"string","enum":["flow_gradient","particles","light_sweep","aurora","dot_grid","starfield","plexus","waves","smoke","rays","grid","ripple","hexgrid","confetti","datastream"]},"fx":{"type":"array","items":{"type":"number"},"description":"[速度, 密度, 大小, 强度] 0~3"},"colors":{"type":"array","items":{"type":"string"},"description":"4 个颜色：3 个主色 + 底色"},"blend":{"type":"string","enum":["normal","add","screen","multiply"]}},"required":["name"]}
+```
+
+### `create_text_style`
+
+新建或修改 (传 id) 用户艺术字样式：font 字体 (Noto Sans SC / Inter / Ma Shan Zheng 毛笔 / Zhi Mang Xing 行书 / ZCOOL QingKe HuangYou 粗标题 / ZCOOL XiaoWei 典雅 / Orbitron / Bebas Neue / Cinzel / Playfair Display 或系统字体)、weight、size、color、color2 (渐变底色)、stroke + stroke_color (描边)、shadow + shadow_color (阴影/发光，偏移 0 即发光)、letter_spacing、italic、loop (shine 扫光 / pulse 脉动)、sample 预览文字。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"category":{"type":"string"},"sample":{"type":"string"},"font":{"type":"string"},"weight":{"type":"integer"},"size":{"type":"number"},"color":{"type":"string"},"color2":{"type":"string"},"gradient":{"type":"boolean"},"stroke":{"type":"number"},"stroke_color":{"type":"string"},"shadow":{"type":"number"},"shadow_color":{"type":"string"},"shadow_dx":{"type":"number"},"shadow_dy":{"type":"number"},"letter_spacing":{"type":"number"},"italic":{"type":"boolean"},"loop":{"type":"string"}},"required":["name"]}
+```
+
+### `create_motion_preset`
+
+新建或修改 (传 id) 用户动效组合：anim_in 入场 (fade slide_up slide_down slide_left slide_right zoom typewriter blur none)、in_dur、loop 循环 (float breathe pulse sway rotate marquee shine none)、loop_speed、loop_amount、anim_out 出场、out_dur。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"desc":{"type":"string"},"anim_in":{"type":"string"},"in_dur":{"type":"number"},"loop":{"type":"string"},"loop_speed":{"type":"number"},"loop_amount":{"type":"number"},"anim_out":{"type":"string"},"out_dur":{"type":"number"}},"required":["name"]}
+```
+
+### `save_as_preset`
+
+把现有内容存为用户预设：kind=textstyle (文字图层的样式) / motion (图层的动画) / effect (动效图层，或用 wall 指定背景为动效的区域)。
+
+```json
+{"type":"object","properties":{"kind":{"type":"string","enum":["textstyle","motion","effect"]},"layer_id":{"type":"string"},"wall":{"type":"string"},"name":{"type":"string"},"category":{"type":"string"},"desc":{"type":"string"}},"required":["kind","name"]}
+```
+
+### `get_preset` · 只读
+
+查看某个预设的完整参数 (修改前先读取)。user=true 表示用户自己的预设，可以修改和删除。
+
+```json
+{"type":"object","properties":{"category":{"type":"string","enum":["templates","backgrounds","effects","motions","textstyles","decor"]},"id":{"type":"string"}},"required":["category","id"]}
+```
+
+### `delete_preset` · ⚠ 需确认
+
+删除用户自己的预设或模板 (内置内容不能删除)。
+
+```json
+{"type":"object","properties":{"category":{"type":"string","enum":["templates","backgrounds","effects","motions","textstyles"]},"id":{"type":"string"}},"required":["category","id"]}
+```
+
+### `bake_background`
+
+把某个区域当前的画面 (背景 + 图层，可用 include_layers=false 只取背景) 烘焙成一张静态背景图片，保存到预设库「背景」。可用 apply_to 立即设为若干区域的背景；remove_layers=true 时同时移除该区域原来的图层 (它们已经画进图片)。适合：用多个形状、渐变、文字、装饰、特效组合设计出静态背景。
+
+```json
+{"type":"object","properties":{"wall":{"type":"string","enum":["left","right","bar_left","bar_right"]},"name":{"type":"string"},"include_layers":{"type":"boolean"},"remove_layers":{"type":"boolean"},"apply_to":{"type":"array","items":{"type":"string","enum":["left","right","bar_left","bar_right"]}}},"required":["wall","name"]}
+```
+
+### `generate_background`
+
+用程序化特效生成一张静态背景图片 (定格在 time 秒的画面)，保存到预设库「背景」，可用 apply_to 立即应用。例如 smoke 云雾、rays 光束、flow_gradient 渐变、waves 丝带、starfield 星空、hexgrid 蜂巢。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"},"effect":{"type":"string","enum":["flow_gradient","particles","light_sweep","aurora","dot_grid","starfield","plexus","waves","smoke","rays","grid","ripple","hexgrid","confetti","datastream"]},"fx":{"type":"array","items":{"type":"number"},"description":"[速度, 密度, 大小, 强度] 0~3"},"colors":{"type":"array","items":{"type":"string"},"description":"4 个颜色：3 个主色 + 底色"},"time":{"type":"number"},"width":{"type":"integer"},"height":{"type":"integer"},"apply_to":{"type":"array","items":{"type":"string","enum":["left","right","bar_left","bar_right"]}}},"required":["name","effect"]}
+```
+
+### `delete_template` · ⚠ 需确认
+
+删除用户保存的模板 (内置模板不能删除)。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+```
+
+
+## 界面
+
+### `get_ui_state` · 只读
+
+读取用户此刻看到的界面：窗口与主题、左侧面板分页/预设分类、聚焦墙、打开的对话框（及表单内容）、选中的对象（图层完整属性）、右侧属性面板显示的分组（id/标题/是否展开）、播放状态、项目概况、导出进度。回答“这个怎么调”“我现在选的是什么”之类的问题前先调用。
+
+### `ui_navigate` · 只读
+
+带用户跳转到软件内的某个页面/对话框/对象（只改变界面显示，不修改项目）。target 为 uw:// 地址，例如 uw://settings/venue、uw://presets/effects、uw://select/layer/<ID>、uw://section/<分组ID>。也可以在回复里写 [按钮文字](uw://...) 让用户自己点击跳转。
+
+```json
+{"type":"object","properties":{"target":{"type":"string","description":"uw:// 跳转地址"}},"required":["target"]}
+```
+
+### `ui_highlight` · 只读
+
+在界面上闪烁标出某个按钮/面板几秒钟，引导用户去点（会先切换到能看到它的分页）。control 例如 save、export、inspector、preset:effects、section:<分组ID>、layer:<图层ID>。
+
+```json
+{"type":"object","properties":{"control":{"type":"string"},"seconds":{"type":"number"}},"required":["control"]}
+```
+
+### `ui_section` · 只读
+
+展开或收起右侧属性面板中的分组（id 见 get_ui_state 的 inspector.sections）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"open":{"type":"boolean"}},"required":["id"]}
+```
+
+### `close_dialog` · 只读
+
+关闭当前打开的对话框（设置、导出、模板库、保存模板）。
+
+### `fill_dialog`
+
+替用户填写对话框表单：dialog=save_template，fields {name, category, description}。submit=false (默认) 只填好并打开对话框、标出“保存”按钮，由用户确认；submit=true 直接保存（仅在用户明确要求时）。
+
+```json
+{"type":"object","properties":{"dialog":{"type":"string","enum":["save_template"]},"fields":{"type":"object","properties":{"name":{"type":"string"},"category":{"type":"string"},"description":{"type":"string"}}},"submit":{"type":"boolean"}},"required":["dialog","fields"]}
+```
+
+
+## 诊断
+
+### `get_debug_stats` · 只读
+
+读取运行诊断数据：界面帧率/帧间隔/各阶段耗时、画布合成 CPU/GPU 耗时、每个视频的解码方式与解码/显示帧率、队列、播放时钟、CPU/内存/显存。用户反馈“卡顿”“掉帧”“视频不流畅”时先调用它定位原因。
+
+### `set_debug_overlay` · 只读
+
+显示/隐藏调试信息面板 (F12)；continuous=true 让界面持续刷新以测量最大帧率。
+
+```json
+{"type":"object","properties":{"show":{"type":"boolean"},"continuous":{"type":"boolean"}}}
+```
+
+
+## 中墙视频
+
+### `get_video_frame` · 只读
+
+查看中墙视频画面框 (所有片段共用的位置与大小) 和中墙两侧区域的宽度。
+
+### `set_video_frame`
+
+设置中墙视频画面框 (像素，相对中墙左上角)：x / y / w / h 任意组合；ratio = video (跟随视频比例) 或 W:H (16:9、4:3、21:9、1:1)；fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域跟随画面框) / clip (跟随当前片段)。中墙两侧区域会自动填满画面框外的空间；单个片段可用 update_clip 的 own_frame + frame 设置独立位置。
+
+```json
+{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"ratio":{"type":"string"},"fill":{"type":"string","enum":["height","wall"]},"center":{"type":"string","enum":["both","horizontal","vertical"]},"bars_follow":{"type":"string","enum":["frame","clip"]}}}
+```
+
+### `reset_video_frame`
+
+一键还原中墙视频画面框为自动 (按第一段视频的比例放到最大)。
+
+
+## 多轨
+
+### `list_tracks` · 只读
+
+列出所有轨道和其中的片段：V1 = 主视频 (播放列表)，V2.. = 叠加在中墙上的视频轨，A2.. = 音轨。
+
+### `add_track`
+
+新建轨道：kind=video (视频轨，画面叠加在中墙视频之上，可以做画中画) / audio (音轨，放音乐或解说)。
+
+```json
+{"type":"object","properties":{"kind":{"type":"string","enum":["video","audio"]},"name":{"type":"string"}},"required":["kind"]}
+```
+
+### `update_track`
+
+修改轨道：patch 可含 name / hidden (隐藏视频轨) / muted / locked / volume。track 为轨道 ID 或 V2 / A2。
+
+```json
+{"type":"object","properties":{"track":{"type":"string"},"patch":{"type":"object"}},"required":["track","patch"]}
+```
+
+### `delete_track` · ⚠ 需确认
+
+删除轨道及其中的全部片段。
+
+```json
+{"type":"object","properties":{"track":{"type":"string"}},"required":["track"]}
+```
+
+### `add_track_clip`
+
+把素材放到轨道上：track (ID 或 V2 / A2) 或 kind (video / audio，用第一条该类轨道)；start 时间轴开始秒 (默认播放头)；in / out 素材入点出点；patch 可设 frame [x,y,w,h] (占中墙比例的画面位置，不设则用视频画面框)、fit、opacity、blend、volume、muted、fade_in、fade_out。
+
+```json
+{"type":"object","properties":{"track":{"type":"string"},"kind":{"type":"string","enum":["video","audio"]},"asset":{"type":"string"},"start":{"type":"number"},"in":{"type":"number"},"out":{"type":"number"},"patch":{"type":"object"}},"required":["asset"]}
+```
+
+### `update_track_clip`
+
+修改轨道片段 (移动 / 裁剪 / 换轨道 / 画面位置 / 音量 / 淡入淡出)：patch 字段 start、in、out、track、frame、fit、opacity、blend、volume、muted、fade_in、fade_out。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"track":{"type":"string"},"index":{"type":"integer"},"patch":{"type":"object"}},"required":["patch"]}
+```
+
+### `split_track_clip`
+
+在 time (时间轴秒，默认播放头) 处把轨道片段拆成两段。片段用 id，或 track + index。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"track":{"type":"string"},"index":{"type":"integer"},"time":{"type":"number"}}}
+```
+
+### `delete_track_clip`
+
+删除轨道片段（id，或 track + index）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"track":{"type":"string"},"index":{"type":"integer"}}}
+```
+
+
+## 播放列表
+
+### `split_clip`
+
+在 time (时间轴秒，默认播放头) 处把主视频 (V1 播放列表) 的片段拆成两段，两段首尾相接、中间硬切。片段用 id 或 index。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"index":{"type":"integer"},"time":{"type":"number"}}}
 ```
 

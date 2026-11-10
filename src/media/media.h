@@ -93,7 +93,16 @@ bool media_audio_ready(MediaSource *s, f64 t_end);              /* non-loop: t p
 void media_audio_mix(MediaSource *s, f64 t, f32 *out, int frames, f32 gain_start, f32 gain_end);
 
 /* Debug statistics. */
-typedef struct MediaStats { int queued_frames; int audio_ms; int dropped; u32 serial; } MediaStats;
+typedef struct MediaStats {
+    int  queued_frames;        /* decoded frames waiting to be shown */
+    int  audio_ms;             /* buffered audio */
+    int  dropped;              /* decode errors */
+    u32  serial;
+    bool hw;                   /* D3D11VA hardware decoding */
+    i64  decoded;              /* video frames decoded so far (rate = decode fps) */
+    i64  decode_us;            /* time spent inside the decoder */
+    i64  presented;            /* new frames handed to the renderer (rate = display fps) */
+} MediaStats;
 void media_stats(MediaSource *s, MediaStats *st);
 
 /* Software-decode one RGBA thumbnail near time t (seconds) scaled to fit max_w x max_h. */

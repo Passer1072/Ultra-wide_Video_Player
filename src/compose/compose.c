@@ -86,26 +86,7 @@ static void draw_tex(ID3D11ShaderResourceView *srv, UwRect dst, f32 alpha, GfxBl
 }
 
 UwRect composer_video_rect(const UwProject *proj, const UwClip *clip, int frame_w, int frame_h) {
-    UwRect C = project_video_window(proj);
-    f32 fw = (f32)UW_MAX(frame_w, 1), fh = (f32)UW_MAX(frame_h, 1);
-    f32 sc = UW_MIN(C.w / fw, C.h / fh);
-    UwRect V;
-    UwFit fit = clip ? clip->fit : UW_FIT_CONTAIN;
-    switch (fit) {
-    case UW_FIT_COVER: sc = UW_MAX(C.w / fw, C.h / fh); break;
-    case UW_FIT_STRETCH: return C;
-    case UW_FIT_CUSTOM: sc *= clip->scale > 0.01f ? clip->scale : 1.0f; break;
-    default: break;
-    }
-    V.w = fw * sc;
-    V.h = fh * sc;
-    V.x = C.x + (C.w - V.w) * 0.5f;
-    V.y = C.y + (C.h - V.h) * 0.5f;
-    if (fit == UW_FIT_CUSTOM && clip) {
-        V.x += clip->offset_x * C.w;
-        V.y += clip->offset_y * C.h;
-    }
-    return V;
+    return project_clip_rect(proj, clip, frame_w, frame_h);
 }
 
 /* Blur pyramid: base -> level[0..n-1] -> result, smoothed into hist. */
@@ -297,8 +278,7 @@ static void draw_clip(Composer *c, const ComposeFrame *in, const ComposeClip *cc
     if (!f) return;
 
     gfx_bind_gfx_target(canvas);
-    UwRect W = project_video_window(proj);
-    gfx_set_scissor((int)W.x, (int)W.y, (int)W.w, (int)W.h);
+    gfx_set_scissor((int)C.x, (int)C.y, (int)C.w, (int)C.h);   /* own frames may sit anywhere on the centre wall */
     if (!covers && fill->mode <= UW_FILL_EDGE) draw_shadow(V, fill->shadow, cc->opacity, C.h / 1080.0f);
     f32 fx = 0, fy = 0;
     if (!covers && fill->feather > 0) {
@@ -310,7 +290,16 @@ static void draw_clip(Composer *c, const ComposeFrame *in, const ComposeClip *cc
 }
 
 void composer_render(Composer *c, const ComposeFrame *in, GfxTarget *canvas) {
+    anim_set_free_time(in->t_free > 0 ? in->t_free : in->t);
     const UwProject *proj = in->proj;
+    /* side areas that follow the clip on screen (instead of the video frame) */
+    bool bar_ovr = false;
+    if (proj->bars_follow == 1 && in->nclips > 0 && in->clips[in->nclips - 1].frame) {
+        const ComposeClip *cc = &in->clips[in->nclips - 1];
+        UwRect V = project_clip_rect(proj, cc->clip, cc->frame->width, cc->frame->height);
+        project_set_bar_override(&V);
+        bar_ovr = true;
+    }
     /* wall / layer videos -> RGBA textures usable like images */
     layers_clear_videos(c->res);
     for (int i = 0; i < in->naux && i < 8; i++) {
@@ -364,7 +353,22 @@ void composer_render(Composer *c, const ComposeFrame *in, GfxTarget *canvas) {
     /* centre side areas with their own content sit on top of the centre fill / video */
     draw_region_bg(c, in, UW_ZONE_BAR_LEFT, canvas);
     draw_region_bg(c, in, UW_ZONE_BAR_RIGHT, canvas);
+    /* overlay videos of the extra video tracks: above the centre and the side areas' backgrounds, below the layers */
+    if (in->noverlays) {
+        UwRect C = project_wall_rect(proj, UW_WALL_CENTER);
+        static const GfxBlend bm[] = { GFX_BLEND_PREMUL, GFX_BLEND_ADD, GFX_BLEND_SCREEN, GFX_BLEND_MULTIPLY };
+        gfx_bind_gfx_target(canvas);
+        gfx_set_scissor((int)C.x, (int)C.y, (int)C.w, (int)C.h);
+        for (int i = 0; i < in->noverlays; i++) {
+            const UwTrackClip *tc = in->overlays[i].clip;
+            const VideoFrame *f = in->overlays[i].frame;
+            UwRect V = project_tclip_rect(proj, tc, f->width, f->height);
+            draw_yuv(f, V, 0, 0, 1, 1, in->overlays[i].opacity, 0, 0, bm[UW_CLAMP((int)tc->blend, 0, 3)], GFX_SAMP_LINEAR_CLAMP);
+        }
+        gfx_set_scissor(0, 0, 0, 0);
+    }
     layers_render(c->res, proj, in->t, in->iteration, canvas);
+    if (bar_ovr) project_set_bar_override(NULL);
 }
 
 void composer_present(GfxTarget *canvas, ID3D11RenderTargetView *rtv, int rt_w, int rt_h, UwRect dst, bool dither) {

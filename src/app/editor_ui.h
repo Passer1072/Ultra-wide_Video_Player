@@ -4,6 +4,15 @@
 void editor_canvas_views(f32 avail_h);
 void editor_canvas_keys(void);
 void editor_timeline_body(void);
+f32  editor_timeline_want_h(void);                 /* pro mode: height (px) that shows every track row */
+void editor_timeline_zoom(int dir);                /* +1 in / -1 out, around the playhead */
+void editor_timeline_fit(void);
+bool editor_timeline_zoomed(void);
+/* dragging an asset from the left panel onto the timeline */
+void editor_asset_drag_press(const char *asset_id);
+void editor_asset_drag_hold(const char *asset_id);
+bool editor_asset_dragging(void);
+void editor_asset_drag_overlay(void);
 void editor_ui_focus_text(void);
 void editor_ui_context_menu(f32 x, f32 y);
 void editor_format_time(f64 t, char *out, size_t n);
@@ -27,6 +36,8 @@ typedef struct EditorExportInfo {
     char error[512];
 } EditorExportInfo;
 void editor_export_open(void);
+int  editor_settings_tab(void);
+void editor_open_help(void);
 void editor_export_dialog(void);
 bool editor_export_start(const ExportOptions *o, char *err, size_t errn);
 bool editor_export_running(void);
@@ -34,4 +45,7 @@ void editor_export_cancel(void);
 void editor_export_tick(void);
 void editor_export_info(EditorExportInfo *info);
 void editor_export_shutdown(void);
+extern f32 g_shot_scroll;
+void editor_shot_scroll(Clay_ElementId id);
+
 #endif

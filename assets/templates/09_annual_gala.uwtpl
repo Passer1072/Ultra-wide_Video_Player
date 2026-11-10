@@ -80,7 +80,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#E9D5FF"
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",
@@ -208,7 +209,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",

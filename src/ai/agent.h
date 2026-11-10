@@ -46,7 +46,11 @@ void  ai_shutdown(void);
 void  ai_update(void);                         /* main thread, every frame */
 bool  ai_send(const char *text);
 void  ai_stop(void);
-void  ai_new_chat(void);
+void  ai_new_chat(void);                       /* clear the conversation (sessions: ai_sessions_new) */
+/* Conversation persistence (ai_sessions.c). */
+char *ai_conversation_json(void);              /* uw_alloc'ed */
+bool  ai_conversation_load(const char *json, size_t n);
+u32   ai_conversation_sig(void);               /* changes whenever the conversation does */
 void  ai_retry(void);
 void  ai_confirm(int msg_index, int call_index, bool allow);
 void  ai_approve_all(void);                    /* allow the pending call and every later one this turn */
@@ -69,5 +73,8 @@ bool  ai_test_poll(bool *ok, char *msg, size_t n, char models[16][96], int *nmod
 
 /* Headless run for tests: sends `prompt`, runs until idle, prints the transcript. */
 int   ai_run_headless(const char *prompt, int auto_confirm);
+
+void ai_debug_push(bool user, const char *text);   /* screenshots / UI tests */
+void ai_panel_show_sessions(bool on);               /* ai_panel.c: conversation list instead of messages */
 
 #endif

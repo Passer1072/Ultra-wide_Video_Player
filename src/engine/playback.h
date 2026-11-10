@@ -46,6 +46,17 @@ f64       playback_update(Playback *pb);
 void      playback_compose_input(Playback *pb, ComposeFrame *out);
 
 void      playback_status(Playback *pb, PlaybackStatus *st);
+
+/* Debug: every open media source (clips incl. preloaded ones, wall videos, BGM). */
+typedef struct PlaybackSourceDebug {
+    const void *src;           /* identity for rate computation */
+    char role[32];
+    char file[96];
+    MediaInfo  info;
+    MediaStats st;
+    i64  shown;                /* fresh frames handed to the compositor */
+} PlaybackSourceDebug;
+int       playback_debug_sources(Playback *pb, PlaybackSourceDebug *out, int max);
 bool      playback_all_ready(Playback *pb);   /* current players have frames for the current time */
 
 /* Offline rendering (export): time only moves via playback_manual_* calls. */

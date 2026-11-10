@@ -58,6 +58,7 @@ void ui_begin(UwWindow *win, int w, int h, f32 scale, f64 now);
 void ui_end_and_render(ID3D11RenderTargetView *rtv);
 bool ui_needs_redraw(void);             /* animations / caret / tooltips pending */
 void ui_request_redraw(void);
+void ui_request_redraw_at(f64 t);       /* schedule a frame (time base: uw_time_now / ui_time) */
 bool ui_want_keyboard(void);            /* a text field has focus */
 bool ui_mouse_captured(void);           /* a widget is dragging */
 f64  ui_time(void);
@@ -75,6 +76,7 @@ const UiMouse *ui_mouse(void);
 bool ui_key_pressed(int vk);            /* this frame (repeat included) */
 bool ui_key_down(int vk);
 int  ui_mods(void);
+void ui_test_set_mods(int mods);        /* extra modifier bits (scripted --editor-shot runs) */
 void ui_consume_key(int vk);
 void ui_consume_wheel(void);
 
@@ -164,8 +166,23 @@ void ui_menu_separator(void);
 void ui_modal_open(const char *id);
 void ui_modal_close(void);
 bool ui_modal_is_open(const char *id);
+/* Modal dialog: fixed title bar; the body scrolls when the dialog would not fit the window. */
+/* Collapsible sections drawn in the last frame (what the inspector shows - AI / automation). */
+typedef struct UiSectionInfo { char id[48]; char title[48]; bool open; } UiSectionInfo;
+int  ui_sections_last_frame(const UiSectionInfo **out);
+bool ui_section_set_open(const char *id, bool open);     /* false: no such section on screen */
+/* Pulsing outline around an element for a few seconds - points the user at a control (AI guidance). */
+void ui_highlight(Clay_ElementId id, f64 seconds);
+bool ui_element_visible(Clay_ElementId id);               /* laid out in the last frame */
+
 bool ui_modal_begin(const char *id, const char *title, f32 width_dp);
 void ui_modal_end(void);
+/* Height (px) a modal body can use without scrolling - for dialogs with their own inner scroll list:
+   CLAY_SIZING_FIXED(ui_modal_fit_h(ui_dp(560), ui_dp(42))) where 42 dp is the fixed content above that list. */
+f32  ui_modal_fit_h(f32 want_px, f32 reserved_px);
+/* Ends the scrolling body and opens the fixed button row at the bottom (a left-to-right row; put ui_spacer()
+   first to right-align). Nothing else may follow it before ui_modal_end(). */
+void ui_modal_footer(void);
 
 /* Toasts */
 typedef enum UiToastKind { UI_TOAST_INFO, UI_TOAST_SUCCESS, UI_TOAST_WARNING, UI_TOAST_ERROR } UiToastKind;

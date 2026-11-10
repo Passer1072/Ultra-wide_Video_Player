@@ -2,6 +2,7 @@
 #include "api.h"
 #include "../app/editor.h"
 #include "../project/project_json.h"
+#include "../project/refl.h"
 
 static yyjson_mut_val *rect_obj(yyjson_mut_doc *d, UwRect r) {
     yyjson_mut_val *o = yyjson_mut_obj(d);
@@ -10,6 +11,36 @@ static yyjson_mut_val *rect_obj(yyjson_mut_doc *d, UwRect r) {
     yyjson_mut_obj_add_int(d, o, "w", (i64)lroundf(r.w));
     yyjson_mut_obj_add_int(d, o, "h", (i64)lroundf(r.h));
     return o;
+}
+
+/* template mode of a region: follow / custom / locked, the template it follows, the user's kept content */
+static void region_template_json(yyjson_mut_doc *d, yyjson_mut_val *o, UwWallId w) {
+    const UwWall *wl = &E->proj->walls[w];
+    yyjson_mut_obj_add_str(d, o, "template_mode", ENUM_REGION_MODE[UW_CLAMP((int)wl->mode, 0, 2)]);
+    if (wl->tpl_name[0]) yyjson_mut_obj_add_strcpy(d, o, "template", wl->tpl_name);
+    if (uw_vec_len(wl->content)) {
+        yyjson_mut_val *ca = yyjson_mut_obj(d);
+        for (size_t i = 0; i < uw_vec_len(wl->content); i++)
+            yyjson_mut_obj_add_strcpy(d, ca, wl->content[i].role, wl->content[i].text ? wl->content[i].text : wl->content[i].asset);
+        yyjson_mut_obj_add_val(d, o, "kept_user_content", ca);
+    }
+}
+
+static bool cmd_set_region_mode(ApiCall *c) {
+    int w = wall_from_name(api_str(c, "region"));
+    if (w < 0) return api_fail(c, "region 需要 left / right / center / bar_left / bar_right");
+    int m = api_str(c, "mode") ? refl_enum_parse(ENUM_REGION_MODE, UW_REGION_MODE_COUNT, api_str(c, "mode")) : -1;
+    if (m < 0) return api_fail(c, "mode 需要 follow (跟随模板) / custom (自定义) / locked (锁定)");
+    E->proj->walls[w].mode = (UwRegionMode)m;
+    if (api_bool(c, "forget_user_content", false)) {
+        UwWall *wl = &E->proj->walls[w];
+        for (size_t i = 0; i < uw_vec_len(wl->content); i++) uw_free(wl->content[i].text);
+        uw_vec_clear(wl->content);
+        for (size_t i = 0; i < uw_vec_len(wl->layers); i++) wl->layers[i].tpl_sig = project_layer_content_sig(&wl->layers[i]);
+    }
+    editor_changed(false);
+    region_template_json(c->doc, c->out, (UwWallId)w);
+    return true;
 }
 
 static const UwWallId k_zones[] = { UW_WALL_LEFT, UW_ZONE_BAR_LEFT, UW_ZONE_BAR_RIGHT, UW_WALL_RIGHT };
@@ -28,6 +59,7 @@ static yyjson_mut_val *zones_json(yyjson_mut_doc *d) {
         yyjson_mut_obj_add_str(d, o, "background", ENUM_BG[bg->type]);
         yyjson_mut_obj_add_int(d, o, "layer_count", (i64)uw_vec_len(p->walls[w].layers));
         if (project_region_source(p, w) != w) yyjson_mut_obj_add_str(d, o, "follows", ENUM_WALL[project_region_source(p, w)]);
+        region_template_json(d, o, w);
         yyjson_mut_arr_append(arr, o);
     }
     return arr;
@@ -87,6 +119,10 @@ static bool cmd_set_zone(ApiCall *c) {
 static const ApiCmd k_zone_cmds[] = {
     { "get_zones", "画布与墙面", API_READ, "查看四个可自定义显示区域 (左墙、中墙左侧区域、中墙右侧区域、右墙) 的位置、显示方式 (video_blur 视频模糊延伸 / custom 自定义内容)、背景与图层数量，以及视频窗口位置。", NULL, cmd_get_zones },
     { "set_zone", "画布与墙面", 0, "设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，或 custom 显示自定义背景与图层；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。", S("{\"type\":\"object\",\"properties\":{\"zone\":{\"type\":\"string\",\"enum\":[\"left\",\"right\",\"bar_left\",\"bar_right\"]},\"mode\":{\"type\":\"string\",\"enum\":[\"video_blur\",\"custom\"]},\"blur_mirror\":{\"type\":\"boolean\"},\"bar_width\":{\"type\":\"integer\"}},\"required\":[\"zone\"]}"), cmd_set_zone },
+    { "set_region_mode", "墙面", 0,
+      "设置区域对模板的跟随方式：follow 跟随模板 (换模板时换外观，用户改过的文字/图片按角色保留，用户自己加的图层保留) / custom 自定义 (以当前外观为准，换模板不改动它) / "
+      "locked 锁定 (换模板和编辑都不改变它)。forget_user_content=true 清除为该区域保留的用户内容。",
+      "{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"enum\":[\"left\",\"right\",\"center\",\"bar_left\",\"bar_right\"]},\"mode\":{\"type\":\"string\",\"enum\":[\"follow\",\"custom\",\"locked\"]},\"forget_user_content\":{\"type\":\"boolean\"}},\"required\":[\"region\",\"mode\"]}", cmd_set_region_mode },
 };
 
 void api_register_zones(void) { api_register(k_zone_cmds, (int)UW_ARRAY_COUNT(k_zone_cmds)); }

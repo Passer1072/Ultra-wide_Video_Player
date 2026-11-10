@@ -394,13 +394,34 @@ static void set_xf_shear(f32 cx, f32 cy, f32 rot_deg, f32 scale, f32 shear) {
 static void set_xf(f32 cx, f32 cy, f32 rot_deg, f32 scale) { set_xf_shear(cx, cy, rot_deg, scale, 0); }
 
 /* ---- backgrounds ---------------------------------------------------------------------------------- */
-static void draw_fx(UwRect rect, UwEffect fx, const f32 *params, const UwColor *cols, f64 t, f32 opacity) {
+static void draw_fx_once(UwRect rect, UwEffect fx, const f32 *params, const UwColor *cols, f64 t, f32 opacity);
+
+/* Shader time is a float: kept below an hour so it stays precise. At the wrap the effect cross-fades from the
+   old clock to the new one for a moment instead of jumping, so a wall can run for days without a visible seam.
+   opaque: the effect covers the background (old clock drawn fully, new one fades in on top). */
+#define FX_WRAP 3600.0
+#define FX_XFADE 1.5
+static void draw_fx_ex(UwRect rect, UwEffect fx, const f32 *params, const UwColor *cols, f64 t, f32 opacity, bool opaque) {
     if (fx == UW_FX_AMBIENT) return;
+    f64 ph = fmod(UW_MAX(t, 0.0), FX_WRAP);
+    if (t >= FX_WRAP && ph < FX_XFADE) {
+        f32 a = (f32)(ph / FX_XFADE);
+        a = a * a * (3 - 2 * a);
+        draw_fx_once(rect, fx, params, cols, ph + FX_WRAP, opaque ? opacity : opacity * (1 - a));
+        draw_fx_once(rect, fx, params, cols, ph, opacity * a);
+    } else draw_fx_once(rect, fx, params, cols, ph, opacity);
+}
+
+static void draw_fx(UwRect rect, UwEffect fx, const f32 *params, const UwColor *cols, f64 t, f32 opacity) {
+    draw_fx_ex(rect, fx, params, cols, t, opacity, false);
+}
+
+static void draw_fx_once(UwRect rect, UwEffect fx, const f32 *params, const UwColor *cols, f64 t, f32 opacity) {
     GfxParams gp;
     gfx_params_init(&gp);
     gfx_params_rect(&gp, rect.x, rect.y, rect.w, rect.h);
     gp.p[0][0] = (f32)fx;
-    gp.p[0][1] = (f32)fmod(t, 7200.0);
+    gp.p[0][1] = (f32)t;
     gp.p[0][2] = UW_MAX(params[0], 0.0f);
     gp.p[0][3] = params[1];
     gp.p[1][0] = params[2];
@@ -469,7 +490,7 @@ void layers_draw_bg(LayerRes *r, const UwProject *p, UwWallId w, UwRect rect, f6
     }
     case UW_BG_EFFECT:
         draw_solid(rect, bg->fx_colors[3], bg->fx_colors[3], 0);
-        draw_fx(rect, bg->effect, bg->fx, bg->fx_colors, t, 1.0f);
+        draw_fx_ex(rect, bg->effect, bg->fx, bg->fx_colors, anim_free_time(t), 1.0f, true);
         break;
     default: draw_solid(rect, bg->c1, bg->c2, angle); break;
     }
@@ -584,7 +605,7 @@ static void draw_layer(LayerRes *r, const UwProject *p, const UwLayer *l, UwRect
         UwRect rc = { cx - w * 0.5f, cy - h * 0.5f, w, h };
         gfx_bind_gfx_target(canvas);
         gfx_set_scissor((int)wr.x, (int)wr.y, (int)wr.w, (int)wr.h);
-        draw_fx(rc, l->effect, l->fx, l->fx_colors, t, ev.opacity);
+        draw_fx(rc, l->effect, l->fx, l->fx_colors, anim_free_time(t), ev.opacity);
         gfx_set_scissor(0, 0, 0, 0);
         break;
     }
@@ -605,11 +626,10 @@ void layers_render(LayerRes *r, const UwProject *p, f64 t, i64 it, GfxTarget *ca
         if (wr.w < 1) continue;
         UwWallId src = project_region_source(p, w);
         bool mirror = project_region_mirrored(p, w);
-        f32 xscale = 1.0f;
-        if (src != w) {
-            UwRect lr = project_wall_rect(p, src);
-            xscale = lr.w > 0 ? wr.w / lr.w : 1.0f;
-        }
+        /* layouts are authored for the design width of their source region (linked right side = left side; side
+           areas following the playing clip): positions scale with the width actually drawn */
+        UwRect lr = project_wall_rect_design(p, src);
+        f32 xscale = lr.w > 0 ? wr.w / lr.w : 1.0f;
         uidraw_push_scissor(wr);
         const UwWall *wall = &p->walls[src];
         for (size_t i = 0; i < uw_vec_len(wall->layers); i++)

@@ -1,18 +1,21 @@
 #include "project_json.h"
 
-const char *const ENUM_FIT[] = { "contain", "cover", "stretch", "custom" };
+const char *const ENUM_FIT[] = { "contain", "cover", "stretch", "custom", "original" };
+const char *const ENUM_TRACK_KIND[] = { "video", "audio" };
 const char *const ENUM_FILL[] = { "blur", "mirror", "edge", "color", "gradient", "none" };
 const char *const ENUM_TRANSITION[] = { "cut", "crossfade", "fade_black" };
 const char *const ENUM_LAYER_TYPE[] = { "image", "text", "video", "effect", "shape" };
 const char *const ENUM_BLEND[] = { "normal", "add", "screen", "multiply" };
 const char *const ENUM_ANIM_IN[] = { "none", "fade", "slide_up", "slide_down", "slide_left", "slide_right", "zoom", "typewriter", "blur" };
 const char *const ENUM_ANIM_LOOP[] = { "none", "float", "breathe", "pulse", "sway", "rotate", "marquee", "shine" };
-const char *const ENUM_EFFECT[] = { "flow_gradient", "particles", "light_sweep", "aurora", "dot_grid", "ambient" };
+const char *const ENUM_EFFECT[] = { "flow_gradient", "particles", "light_sweep", "aurora", "dot_grid", "ambient", "starfield", "plexus",
+                                    "waves", "smoke", "rays", "grid", "ripple", "hexgrid", "confetti", "datastream" };
 const char *const ENUM_BG[] = { "color", "gradient", "image", "video", "effect", "video_blur" };
 const char *const ENUM_LINK[] = { "none", "copy", "mirror" };
 const char *const ENUM_ASSET[] = { "video", "image", "audio", "font" };
 const char *const ENUM_EASE[] = { "linear", "ease_in", "ease_out", "ease_in_out", "hold" };
 const char *const ENUM_WALL[] = { "left", "center", "right", "bar_left", "bar_right" };
+const char *const ENUM_REGION_MODE[] = { "follow", "custom", "locked" };
 const char *const ENUM_PROP[] = { "x", "y", "scale", "rotation", "opacity" };
 
 #define ENUMF(st, fld, arr, n, doc) { #fld, RF_ENUM, offsetof(st, fld), arr, n, 0, 0, NULL, doc }
@@ -39,7 +42,7 @@ static const ReflField CLIP_FIELDS[] = {
     RF(UwClip, asset, RF_ID, 0, 0, "引用的视频素材 ID"),
     RF(UwClip, in, RF_F64, 0, 1e7, "入点(秒)"),
     RF(UwClip, out, RF_F64, 0, 1e7, "出点(秒), 0 表示到素材结尾"),
-    ENUMF(UwClip, fit, ENUM_FIT, UW_FIT_COUNT, "中墙适配: contain 完整显示 / cover 铺满裁切 / stretch 拉伸 / custom 自定义缩放与偏移"),
+    ENUMF(UwClip, fit, ENUM_FIT, UW_FIT_COUNT, "在视频画面框里的适配: contain 完整显示 / cover 铺满裁切 / stretch 拉伸填满 / original 原始像素 / custom 自定义缩放与偏移"),
     RF(UwClip, scale, RF_F32, 0.1, 10, "custom 适配时相对完整显示的缩放倍数"),
     RF(UwClip, offset_x, RF_F32, -2, 2, "custom 适配时水平偏移(占中墙宽度比例)"),
     RF(UwClip, offset_y, RF_F32, -2, 2, "custom 适配时垂直偏移(占中墙高度比例)"),
@@ -49,7 +52,38 @@ static const ReflField CLIP_FIELDS[] = {
     RF(UwClip, muted, RF_BOOL, 0, 0, "静音"),
     ENUMF(UwClip, transition, ENUM_TRANSITION, UW_TR_COUNT, "切换到下一片段的转场: cut 硬切 / crossfade 交叉淡化 / fade_black 黑场过渡"),
     RF(UwClip, transition_dur, RF_F64, 0, 10, "转场时长(秒)"),
+    RF(UwClip, own_frame, RF_BOOL, 0, 0, "使用自己的位置与大小 (frame)，而不是项目的视频画面框"),
+    RFA(UwClip, frame, RF_F32ARR, 4, "own_frame 时的位置与大小 [x, y, w, h]，占中墙宽高的比例"),
 };
+
+static const ReflField TRACK_FIELDS[] = {
+    RF(UwTrack, id, RF_ID, 0, 0, "轨道 ID (只读)"),
+    ENUMF(UwTrack, kind, ENUM_TRACK_KIND, UW_TRACK_KIND_COUNT, "video 视频轨 / audio 音轨 (创建后不可改)"),
+    RF(UwTrack, name, RF_ID, 0, 0, "轨道名称 (空 = V2 / A2 ...)"),
+    RF(UwTrack, hidden, RF_BOOL, 0, 0, "隐藏 (视频轨)"),
+    RF(UwTrack, muted, RF_BOOL, 0, 0, "静音"),
+    RF(UwTrack, locked, RF_BOOL, 0, 0, "锁定 (时间轴上不能拖动)"),
+    RF(UwTrack, volume, RF_F32, 0, 2, "轨道音量 0~2"),
+};
+const ReflStruct REFL_TRACK = { "Track", TRACK_FIELDS, (int)UW_ARRAY_COUNT(TRACK_FIELDS) };
+
+static const ReflField TCLIP_FIELDS[] = {
+    RF(UwTrackClip, id, RF_ID, 0, 0, "片段 ID (只读)"),
+    RF(UwTrackClip, track, RF_ID, 0, 0, "所在轨道 ID"),
+    RF(UwTrackClip, asset, RF_ID, 0, 0, "素材 ID (视频 / 图片 / 音频)"),
+    RF(UwTrackClip, start, RF_F64, 0, 1e7, "在时间轴上的开始时间 (秒)"),
+    RF(UwTrackClip, in, RF_F64, 0, 1e7, "素材入点 (秒)"),
+    RF(UwTrackClip, out, RF_F64, 0, 1e7, "素材出点 (秒)，0 = 到素材结尾"),
+    RFA(UwTrackClip, frame, RF_F32ARR, 4, "画面位置与大小 [x, y, w, h]，占中墙宽高的比例；w=0 表示使用视频画面框"),
+    ENUMF(UwTrackClip, fit, ENUM_FIT, UW_FIT_COUNT, "画面在位置框里的适配"),
+    RF(UwTrackClip, opacity, RF_F32, 0, 1, "不透明度"),
+    ENUMF(UwTrackClip, blend, ENUM_BLEND, UW_BLEND_COUNT, "混合模式"),
+    RF(UwTrackClip, volume, RF_F32, 0, 2, "音量 0~2"),
+    RF(UwTrackClip, muted, RF_BOOL, 0, 0, "静音"),
+    RF(UwTrackClip, fade_in, RF_F32, 0, 30, "淡入 (秒)"),
+    RF(UwTrackClip, fade_out, RF_F32, 0, 30, "淡出 (秒)"),
+};
+const ReflStruct REFL_TCLIP = { "TrackClip", TCLIP_FIELDS, (int)UW_ARRAY_COUNT(TCLIP_FIELDS) };
 const ReflStruct REFL_CLIP = { "Clip", CLIP_FIELDS, (int)UW_ARRAY_COUNT(CLIP_FIELDS) };
 
 static const ReflField TEXT_FIELDS[] = {
@@ -116,6 +150,9 @@ static const ReflField LAYER_FIELDS[] = {
     RFA(UwLayer, fx_colors, RF_COLORARR, 4, "动效配色(最多 4 色)"),
     RF(UwLayer, shape_color, RF_COLOR, 0, 0, "形状图层填充色"),
     RF(UwLayer, shape_radius, RF_F32, 0, 2000, "形状圆角"),
+    RF(UwLayer, role, RF_ID, 0, 0, "模板内容角色 (title 标题 / subtitle 副标题 / logo / slogan ...)：换模板时用户填写的内容按角色带到新模板"),
+    RF(UwLayer, from_template, RF_BOOL, 0, 0, "由模板创建 (换模板时会被新模板替换；用户自己添加的图层会保留)"),
+    RF(UwLayer, tpl_sig, RF_INT, 0, 0x7FFFFFFF, "模板原始内容签名 (内部使用)"),
 };
 const ReflStruct REFL_LAYER = { "Layer", LAYER_FIELDS, (int)UW_ARRAY_COUNT(LAYER_FIELDS) };
 
@@ -201,7 +238,7 @@ yyjson_mut_val *asset_to_json(yyjson_mut_doc *doc, const UwAsset *a) {
 yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_obj_add_str(doc, root, "format", "uwv");
-    yyjson_mut_obj_add_int(doc, root, "version", p->version);
+    yyjson_mut_obj_add_int(doc, root, "version", UW_PROJECT_VERSION);
     yyjson_mut_obj_add_str(doc, root, "app", UW_APP_NAME " " UW_APP_VERSION);
     yyjson_mut_obj_add_strcpy(doc, root, "title", p->title ? p->title : "");
     yyjson_mut_val *cv = yyjson_mut_obj(doc);
@@ -213,7 +250,19 @@ yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
     yyjson_mut_obj_add_val(doc, cv, "split", sp);
     yyjson_mut_obj_add_int(doc, cv, "safe_margin", p->safe_margin);
     yyjson_mut_obj_add_int(doc, cv, "bar_width", p->bar_width);
+    if (project_video_frame_manual(p)) {
+        yyjson_mut_val *vf = yyjson_mut_arr(doc);
+        for (int k = 0; k < 4; k++) yyjson_mut_arr_add_real(doc, vf, p->vframe[k]);
+        yyjson_mut_obj_add_val(doc, cv, "video_frame", vf);
+    }
+    if (p->bars_follow) yyjson_mut_obj_add_str(doc, cv, "bars_follow", "clip");
     yyjson_mut_obj_add_val(doc, root, "canvas", cv);
+    yyjson_mut_val *tr = yyjson_mut_arr(doc);
+    for (size_t i = 0; i < uw_vec_len(p->tracks); i++) yyjson_mut_arr_append(tr, refl_to_json(doc, &REFL_TRACK, &p->tracks[i]));
+    yyjson_mut_obj_add_val(doc, root, "tracks", tr);
+    yyjson_mut_val *tc = yyjson_mut_arr(doc);
+    for (size_t i = 0; i < uw_vec_len(p->tclips); i++) yyjson_mut_arr_append(tc, refl_to_json(doc, &REFL_TCLIP, &p->tclips[i]));
+    yyjson_mut_obj_add_val(doc, root, "track_clips", tc);
     yyjson_mut_obj_add_bool(doc, root, "loop", p->loop);
     yyjson_mut_obj_add_str(doc, root, "wall_link", ENUM_LINK[UW_CLAMP((int)p->wall_link, 0, 2)]);
     yyjson_mut_obj_add_real(doc, root, "master_volume", p->master_volume);
@@ -236,6 +285,20 @@ yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
         yyjson_mut_val *ls = yyjson_mut_arr(doc);
         for (size_t i = 0; i < uw_vec_len(p->walls[w].layers); i++) yyjson_mut_arr_append(ls, layer_to_json(doc, &p->walls[w].layers[i]));
         yyjson_mut_obj_add_val(doc, wo, "layers", ls);
+        const UwWall *wl = &p->walls[w];
+        if (wl->mode != UW_REGION_FOLLOW) yyjson_mut_obj_add_str(doc, wo, "mode", ENUM_REGION_MODE[wl->mode]);
+        if (wl->tpl_name[0]) yyjson_mut_obj_add_strcpy(doc, wo, "template", wl->tpl_name);
+        if (uw_vec_len(wl->content)) {
+            yyjson_mut_val *ca = yyjson_mut_arr(doc);
+            for (size_t i = 0; i < uw_vec_len(wl->content); i++) {
+                yyjson_mut_val *co = yyjson_mut_obj(doc);
+                yyjson_mut_obj_add_strcpy(doc, co, "role", wl->content[i].role);
+                if (wl->content[i].text) yyjson_mut_obj_add_strcpy(doc, co, "text", wl->content[i].text);
+                if (wl->content[i].asset[0]) yyjson_mut_obj_add_strcpy(doc, co, "asset", wl->content[i].asset);
+                yyjson_mut_arr_append(ca, co);
+            }
+            yyjson_mut_obj_add_val(doc, wo, "content", ca);
+        }
         yyjson_mut_obj_add_val(doc, walls, ENUM_WALL[w], wo);
     }
     yyjson_mut_obj_add_val(doc, root, "walls", walls);
@@ -342,6 +405,27 @@ UwProject *project_from_json(const char *json, size_t len, char *err, size_t err
         }
         p->safe_margin = (int)jnum(cv, "safe_margin", 60);
         p->bar_width = (int)jnum(cv, "bar_width", 0);
+        yyjson_val *vf = yyjson_obj_get(cv, "video_frame");
+        if (yyjson_arr_size(vf) == 4)
+            for (int k = 0; k < 4; k++) p->vframe[k] = (f32)yyjson_get_num(yyjson_arr_get(vf, (size_t)k));
+        p->bars_follow = jstr(cv, "bars_follow") && !strcmp(jstr(cv, "bars_follow"), "clip") ? 1 : 0;
+    }
+    {
+        size_t ti, tn;
+        yyjson_val *tv;
+        yyjson_arr_foreach(yyjson_obj_get(root, "tracks"), ti, tn, tv) {
+            UwTrack t;
+            memset(&t, 0, sizeof t);
+            t.volume = 1.0f;
+            refl_from_json(&REFL_TRACK, &t, tv, NULL, 0);
+            if (t.id[0]) uw_vec_push(p->tracks, t);
+        }
+        yyjson_arr_foreach(yyjson_obj_get(root, "track_clips"), ti, tn, tv) {
+            UwTrackClip c;
+            project_defaults_tclip(&c);
+            refl_from_json(&REFL_TCLIP, &c, tv, NULL, 0);
+            if (c.id[0] && project_find_track(p, c.track, NULL)) uw_vec_push(p->tclips, c);
+        }
     }
     p->canvas_w = UW_CLAMP(p->canvas_w, 64, 32768);
     p->canvas_h = UW_CLAMP(p->canvas_h, 64, 16384);
@@ -393,7 +477,17 @@ UwProject *project_from_json(const char *json, size_t len, char *err, size_t err
             layer_from_json(&l, it, NULL, 0);
             uw_vec_push(p->walls[w].layers, l);
         }
+        if (p->version < 2)   /* before roles existed every layer was replaced by the next template */
+            for (size_t i = 0; i < uw_vec_len(p->walls[w].layers); i++) p->walls[w].layers[i].from_template = true;
+        int md = refl_enum_parse(ENUM_REGION_MODE, UW_REGION_MODE_COUNT, jstr(wo, "mode"));
+        p->walls[w].mode = (UwRegionMode)(md < 0 ? 0 : md);
+        snprintf(p->walls[w].tpl_name, sizeof p->walls[w].tpl_name, "%s", jstr(wo, "template") ? jstr(wo, "template") : "");
+        yyjson_val *ca = yyjson_obj_get(wo, "content");
+        size_t ci, cn;
+        yyjson_val *cv;
+        yyjson_arr_foreach(ca, ci, cn, cv) project_role_content_set(&p->walls[w], jstr(cv, "role"), jstr(cv, "text"), jstr(cv, "asset"));
     }
+    p->version = UW_PROJECT_VERSION;   /* migrated above */
     yyjson_doc_free(doc);
     return p;
 }

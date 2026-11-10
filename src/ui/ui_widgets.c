@@ -343,9 +343,10 @@ bool ui_segmented(const char *id, int *v, const char *const *labels, const char 
             f32 sel = ui_anim(sid.id, 2, *v == i ? 1.0f : 0.0f, 22.0f);
             UwColor bg = ui_mix(ui_alpha(g_theme.panel3, s.hover_t * 0.5f), g_theme.dark ? g_theme.panel3 : uw_hex(0xFFFFFF, 1), sel);
             UwColor fg = ui_mix(ui_mix(g_theme.text3, g_theme.text2, s.hover_t), g_theme.text, sel);
+            /* clip: the options share whatever width the row has instead of forcing it wider (narrow inspectors) */
             CLAY({ .id = sid, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .childGap = FS(6),
-                                          .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER }, .padding = UI_PAD(4, 4, 0, 0) },
-                   .backgroundColor = ui_col(bg), .cornerRadius = UI_RADIUS_ALL(UI_RADIUS - 1),
+                                          .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER }, .padding = UI_PAD(2, 2, 0, 0) },
+                   .backgroundColor = ui_col(bg), .cornerRadius = UI_RADIUS_ALL(UI_RADIUS - 1), .clip = { .horizontal = true },
                    .userData = sel > 0.5f ? (void *)UI_SHADOW_SM : NULL }) {
                 if (icons && icons[i]) ui_icon(icons[i], 14, fg);
                 if (labels && labels[i]) ui_text(labels[i], sel > 0.5f ? FONT_MEDIUM : FONT_REGULAR, UI_FS_LABEL, fg);
@@ -959,6 +960,27 @@ bool ui_tabs(const char *id, int *active, const char *const *labels, const char 
     return changed;
 }
 
+static UiSectionInfo s_sec[64];
+static int s_nsec;
+static u64 s_sec_frame;
+
+int ui_sections_last_frame(const UiSectionInfo **out) {
+    *out = s_sec;
+    return s_sec_frame + 1 >= ui__frame() ? s_nsec : 0;
+}
+
+bool ui_section_set_open(const char *id, bool open) {
+    const UiSectionInfo *ls;
+    int n = ui_sections_last_frame(&ls), i = 0;
+    while (i < n && strcmp(ls[i].id, id)) i++;
+    if (i == n) return false;
+    Clay_ElementId hid = ui_id(id);
+    *ui_anim_slot(hid.id, 5) = 1;
+    *ui_anim_slot(hid.id, 4) = open ? 1.0f : 0.0f;
+    ui_request_redraw();
+    return true;
+}
+
 bool ui_section_begin(const char *id, const char *title, const char *icon, bool default_open) {
     Clay_ElementId hid = ui_id(id);
     f32 *init = ui_anim_slot(hid.id, 5);
@@ -967,6 +989,13 @@ bool ui_section_begin(const char *id, const char *title, const char *icon, bool 
     UiState s = ui_interact(hid, true);
     if (s.clicked) *open = *open > 0.5f ? 0.0f : 1.0f;
     bool is_open = *open > 0.5f;
+    if (s_sec_frame != ui__frame()) { s_sec_frame = ui__frame(); s_nsec = 0; }
+    if (s_nsec < (int)UW_ARRAY_COUNT(s_sec)) {
+        UiSectionInfo *si = &s_sec[s_nsec++];
+        snprintf(si->id, sizeof si->id, "%s", id);
+        snprintf(si->title, sizeof si->title, "%s", title);
+        si->open = is_open;
+    }
     f32 rot = ui_anim(hid.id, 2, is_open ? 1.0f : 0.0f, 20.0f);
     Clay__OpenElement();
     Clay_ElementDeclaration d;

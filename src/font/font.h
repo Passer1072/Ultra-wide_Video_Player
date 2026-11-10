@@ -17,7 +17,7 @@ typedef enum UiFontStyle {
     FONT_UI_STYLE_COUNT
 } UiFontStyle;
 
-#define FONT_MAX_STYLES 64
+#define FONT_MAX_STYLES 256
 
 typedef struct FontAtlas FontAtlas;
 

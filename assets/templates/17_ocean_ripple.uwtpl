@@ -1,0 +1,304 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "蔚蓝水波 · 海洋生态",
+ "category": "自然生态",
+ "description": "水波涟漪与流光丝带，天蓝到深海的清爽配色，白色渐变标题，适合海洋馆、水务、环保与滨海文旅。",
+ "palette": [
+  "#38BDF8",
+  "#7DD3FC",
+  "#0EA5E9",
+  "#06223A"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "ripple",
+    "fx": [
+     0.5,
+     0.6,
+     0.6,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#38BDF8",
+     "#7DD3FC",
+     "#E0F2FE",
+     "#06223A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 300,
+     "w": 220,
+     "h": 220,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 0.9,
+     "loop": "breathe",
+     "loop_speed": 0.4,
+     "loop_amount": 0.25,
+     "blend": "normal",
+     "opacity": 1.0,
+     "role": "logo"
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 590,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "向海而生",
+      "font": "Noto Sans SC",
+      "size": 140,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BAE6FD"
+     },
+     "role": "title"
+    },
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 730,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "守护蓝色家园",
+      "font": "Noto Sans SC",
+      "size": 52,
+      "weight": 500,
+      "color": "#E0F2FE",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "subtitle"
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 820,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "PROTECT THE BLUE PLANET",
+      "font": "Inter",
+      "size": 32,
+      "weight": 500,
+      "color": "#FFFFFF99",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "waves",
+    "fx": [
+     0.5,
+     0.6,
+     0.6,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#38BDF8",
+     "#22D3EE",
+     "#A5F3FC",
+     "#06223A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "万物共生",
+     "x": 960,
+     "y": 500,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "float",
+     "loop_speed": 0.3,
+     "loop_amount": 0.25,
+     "text": {
+      "text": "万物共生",
+      "font": "Noto Sans SC",
+      "size": 130,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BAE6FD"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#0A3556",
+    "c2": "#0C4A6E",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "海洋",
+     "x": 480,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "海洋",
+      "font": "Noto Sans SC",
+      "size": 120,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 24,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BAE6FD"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#0A3556",
+    "c2": "#0C4A6E",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "OCEAN",
+     "x": 480,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.4,
+     "loop": "float",
+     "loop_speed": 0.3,
+     "loop_amount": 0.3,
+     "text": {
+      "text": "OCEAN",
+      "font": "Bebas Neue",
+      "size": 96,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 20,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
+  }
+ }
+}

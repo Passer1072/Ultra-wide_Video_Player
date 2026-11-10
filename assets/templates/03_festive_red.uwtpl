@@ -80,7 +80,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#C8902E"
-     }
+     },
+     "role": "title"
     },
     {
      "type": "image",
@@ -215,7 +216,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#C8902E"
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",

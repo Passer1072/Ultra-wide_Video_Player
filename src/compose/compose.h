@@ -17,7 +17,8 @@ typedef struct ComposeClip {
 
 typedef struct ComposeFrame {
     const UwProject *proj;
-    f64  t;                      /* timeline time   */
+    f64  t;                      /* timeline time (wraps when the playlist loops) */
+    f64  t_free;                 /* never wraps: wall effects / loop animations run on through video loops */
     ComposeClip clips[2];
     int  nclips;
     f32  black;                  /* 0..1 fade-to-black on the center wall */
@@ -25,6 +26,8 @@ typedef struct ComposeFrame {
     i64  iteration;              /* playlist loop count (entrance animations) */
     struct { const char *asset; const VideoFrame *frame; } aux[8];   /* wall / layer videos */
     int  naux;
+    struct { const UwTrackClip *clip; const VideoFrame *frame; f32 opacity; } overlays[8];   /* V2.. (bottom first) */
+    int  noverlays;
 } ComposeFrame;
 
 typedef struct Composer Composer;

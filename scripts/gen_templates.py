@@ -3,7 +3,8 @@ Generates the built-in templates (assets/templates/*.uwtpl). Layouts are authore
 venue (walls 1920x1080, centre side areas 960x1080); the app retargets them to the current venue.
 Run:  python scripts/gen_templates.py
 """
-import json, os
+import json
+import re, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'assets', 'templates')
@@ -56,8 +57,29 @@ def bg_grad(c1, c2, angle=90):
 BLUR = dict(type='video_blur', blur_mirror=True)
 
 
+ROLE_BY_NAME = {'主标题': 'title', '副标题': 'subtitle', '英文': 'english'}
+
+
+def assign_roles(layers):
+    """Content roles: the user's text / logo for a role is carried over when switching templates."""
+    for l in layers:
+        n = l.get('name') or ''
+        if l['type'] == 'image' and l.get('asset') == LOGO:
+            l['role'] = 'logo'
+        elif n in ROLE_BY_NAME:
+            l['role'] = ROLE_BY_NAME[n]
+        elif re.match(r'^数据说明 (\d+)$', n):
+            l['role'] = 'stat%s_label' % re.match(r'^数据说明 (\d+)$', n).group(1)
+        elif re.match(r'^数据 (\d+)$', n):
+            l['role'] = 'stat%s' % re.match(r'^数据 (\d+)$', n).group(1)
+    texts = [l for l in layers if l['type'] == 'text' and 'role' not in l]
+    if texts and not any(l.get('role') == 'title' for l in layers):
+        max(texts, key=lambda l: l['text']['size'])['role'] = 'title'
+    return layers
+
+
 def region(bg, layers, ref=WALL):
-    return dict(ref=ref, bg=bg, layers=layers)
+    return dict(ref=ref, bg=bg, layers=assign_roles(layers))
 
 
 def tpl(fn, name, cat, desc, palette, regions, link='none', fill=None):
@@ -278,6 +300,70 @@ def main():
                 text('欢迎莅临', 480, 520, 120, color='#FFFFFF', color2='#BFDBFE', weight=800, vertical=True, spacing=16, **GLOW, enter='slide_down', in_dur=1.2)], BAR),
             'bar_right': region(bg_grad('#0B1838', '#1E3A8A', 90), [
                 text('WELCOME', 480, 540, 96, color='#FFFFFF', weight=400, font='Bebas Neue', spacing=20, vertical=False, enter='fade', in_dur=1.4, loop='float', loop_speed=0.3, loop_amount=0.3)], BAR),
+        })
+
+    # ---- 15-17: built for the new freedom of the video frame (4:3 / portrait video leaves wide side areas) and a few more moods
+    amber_title = dict(color='#FFFFFF', color2='#FDE68A', weight=900, spacing=6, **GLOW)
+    amber_num = dict(color='#FDE68A', color2='#F59E0B', weight=900, font='Inter')
+    tpl('15_gallery_wings', '展陈画廊 · 数据双翼', '企业商务',
+        '炭黑底配琥珀细线；左右墙放标题，中墙两侧区域各放两组关键数据。4:3 或竖屏视频居中播放时两侧更宽，正好放下数据。',
+        ['#111827', '#F59E0B', '#FDE68A', '#05070D'], {
+            'left': region(bg_grad('#0B0F1A', '#1F2937', 90), [
+                effect('particles', [0.3, 0.5, 0.3, 0.5], ['#FDE68A', '#F59E0B', '#FFFFFF', '#000000'], opacity=0.45),
+                image(LOGO, 960, 300, 220, 220, 'Logo', enter='zoom', in_dur=0.9, loop='breathe', loop_speed=0.4, loop_amount=0.25),
+                text('展陈标题', 960, 590, 120, **amber_title, enter='slide_up', in_dur=1.2, name='主标题'),
+                text('用数据讲述成果', 960, 720, 50, color='#E5E7EB', weight=500, spacing=10, name='副标题'),
+                shape(960, 800, 360, 6, '#F59E0B', 3, '细线', enter='fade', in_dur=1.8),
+                text('EXHIBITION · 2026', 960, 880, 32, color='#FFFFFF8C', weight=500, font='Inter', spacing=14, name='英文')]),
+            'right': region(bg_grad('#0B0F1A', '#1F2937', 90), [
+                effect('particles', [0.3, 0.5, 0.3, 0.5], ['#FDE68A', '#F59E0B', '#FFFFFF', '#000000'], opacity=0.45),
+                text('匠心成就卓越', 960, 480, 110, **amber_title, enter='slide_up', in_dur=1.2, loop='shine', loop_speed=0.5),
+                text('CRAFTSMANSHIP BUILDS EXCELLENCE', 960, 620, 34, color='#FFFFFF99', weight=500, font='Inter', spacing=12, in_dur=1.6)]),
+            'bar_left': region(bg_grad('#0B0F1A', '#111827', 90), [
+                text('128亿', 480, 360, 150, **amber_num, enter='zoom', in_dur=1.0, name='数据 1'),
+                text('年度营业收入', 480, 500, 44, color='#CBD5E1', weight=500, name='数据说明 1'),
+                shape(480, 600, 240, 4, '#F59E0B66', 2, '细线'),
+                text('38%', 480, 720, 150, **amber_num, enter='zoom', in_dur=1.2, name='数据 2'),
+                text('同比增长', 480, 860, 44, color='#CBD5E1', weight=500, name='数据说明 2')], BAR),
+            'bar_right': region(bg_grad('#0B0F1A', '#111827', 90), [
+                text('5600+', 480, 360, 150, **amber_num, enter='zoom', in_dur=1.0, name='数据 3'),
+                text('员工人数', 480, 500, 44, color='#CBD5E1', weight=500, name='数据说明 3'),
+                shape(480, 600, 240, 4, '#F59E0B66', 2, '细线'),
+                text('42', 480, 720, 150, **amber_num, enter='zoom', in_dur=1.2, name='数据 4'),
+                text('分支机构', 480, 860, 44, color='#CBD5E1', weight=500, name='数据说明 4')], BAR),
+        })
+
+    gold_stage = dict(color='#FFF3C4', color2='#E0A93B', weight=900, spacing=8, **GLOW)
+    tpl('16_stage_spotlight', '舞台聚光 · 发布盛典', '节庆活动',
+        '金色圣光光束与烟雾云海，鎏金大标题配海报英文，两侧区域是紫色烟雾竖排字，适合发布会、颁奖、开幕。',
+        ['#F59E0B', '#FDE68A', '#7C3AED', '#06030C'], {
+            'left': region(bg_effect('rays', [0.35, 0.7, 0.6, 0.9], ['#FDE68A', '#F59E0B', '#FFFFFF', '#06030C']), [
+                image(LOGO, 960, 300, 220, 220, 'Logo', enter='zoom', in_dur=0.9),
+                text('盛大开幕', 960, 590, 140, **gold_stage, enter='zoom', in_dur=1.2, loop='shine', loop_speed=0.5, name='主标题'),
+                text('GRAND OPENING', 960, 740, 56, color='#FFFFFFCC', weight=400, font='Bebas Neue', spacing=22, name='英文')]),
+            'right': region(bg_effect('rays', [0.35, 0.7, 0.6, 0.9], ['#FDE68A', '#F59E0B', '#FFFFFF', '#06030C']), [
+                text('共创 · 共享 · 共赢', 960, 520, 100, **gold_stage, enter='slide_up', in_dur=1.2, name='副标题')]),
+            'bar_left': region(bg_effect('smoke', [0.3, 0.6, 0.8, 0.7], ['#4C1D95', '#7C3AED', '#C4B5FD', '#05030A']), [
+                text('星光璀璨', 480, 520, 110, color='#FFFFFF', color2='#E9D5FF', weight=800, vertical=True, spacing=14, **GLOW, enter='slide_down', in_dur=1.2)], BAR),
+            'bar_right': region(bg_effect('smoke', [0.3, 0.6, 0.8, 0.7], ['#4C1D95', '#7C3AED', '#C4B5FD', '#05030A']), [
+                text('共襄盛举', 480, 520, 110, color='#FFFFFF', color2='#E9D5FF', weight=800, vertical=True, spacing=14, **GLOW, enter='slide_down', in_dur=1.4)], BAR),
+        })
+
+    sea_title = dict(color='#FFFFFF', color2='#BAE6FD', weight=900, spacing=6, **GLOW)
+    tpl('17_ocean_ripple', '蔚蓝水波 · 海洋生态', '自然生态',
+        '水波涟漪与流光丝带，天蓝到深海的清爽配色，白色渐变标题，适合海洋馆、水务、环保与滨海文旅。',
+        ['#38BDF8', '#7DD3FC', '#0EA5E9', '#06223A'], {
+            'left': region(bg_effect('ripple', [0.5, 0.6, 0.6, 0.9], ['#38BDF8', '#7DD3FC', '#E0F2FE', '#06223A']), [
+                image(LOGO, 960, 300, 220, 220, 'Logo', enter='zoom', in_dur=0.9, loop='breathe', loop_speed=0.4, loop_amount=0.25),
+                text('向海而生', 960, 590, 140, **sea_title, enter='slide_up', in_dur=1.2, name='主标题'),
+                text('守护蓝色家园', 960, 730, 52, color='#E0F2FE', weight=500, spacing=12, name='副标题'),
+                text('PROTECT THE BLUE PLANET', 960, 820, 32, color='#FFFFFF99', weight=500, font='Inter', spacing=14, name='英文')]),
+            'right': region(bg_effect('waves', [0.5, 0.6, 0.6, 0.9], ['#38BDF8', '#22D3EE', '#A5F3FC', '#06223A']), [
+                text('万物共生', 960, 500, 130, **sea_title, enter='slide_up', in_dur=1.2, loop='float', loop_speed=0.3, loop_amount=0.25)]),
+            'bar_left': region(bg_grad('#0A3556', '#0C4A6E', 90), [
+                text('海洋', 480, 520, 120, color='#FFFFFF', color2='#BAE6FD', weight=800, vertical=True, spacing=24, **GLOW, enter='slide_down', in_dur=1.2)], BAR),
+            'bar_right': region(bg_grad('#0A3556', '#0C4A6E', 90), [
+                text('OCEAN', 480, 540, 96, color='#FFFFFF', weight=400, font='Bebas Neue', spacing=20, enter='fade', in_dur=1.4, loop='float', loop_speed=0.3, loop_amount=0.3)], BAR),
         })
     print('templates:', len([f for f in os.listdir(OUT) if f.endswith('.uwtpl')]))
 

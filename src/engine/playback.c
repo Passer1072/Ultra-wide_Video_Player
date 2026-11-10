@@ -19,6 +19,7 @@ typedef struct ClipPlayer {
     MediaSource *src;
     int  slot;
     int  frames_shown;
+    i64  shown_total;      /* debug: fresh frames handed to the compositor (never reset) */
     f32  volume;
     bool muted;
     UwTransition in_kind, out_kind;
@@ -33,7 +34,19 @@ typedef struct Inst {
     bool loop_mode;
 } Inst;
 
-typedef struct AuxPlayer { UwId asset; MediaSource *src; bool used; } AuxPlayer;
+typedef struct AuxPlayer { UwId asset; MediaSource *src; bool used; i64 shown_total; } AuxPlayer;
+
+/* clips of the extra tracks (V2.. overlay videos, A2.. audio) */
+#define MAX_TRACK_PLAYERS 12
+typedef struct TrackPlayer {
+    bool  used;
+    UwId  tclip_id, asset_id, track_id;
+    i64   iteration;
+    f64   abs_start, dur, in, out, start;
+    bool  video;               /* on a video track: frames are composed */
+    f32   volume, fade_in, fade_out;   /* copies for the audio thread (clip volume x track volume, 0 = muted) */
+    MediaSource *src;
+} TrackPlayer;
 
 struct Playback {
     AuxPlayer aux[8];
@@ -57,6 +70,7 @@ struct Playback {
     bool manual;
     bool decode_audio;
     MediaSource *bgm;    /* background music: looping audio over the whole timeline */
+    TrackPlayer tracks[MAX_TRACK_PLAYERS];
     UwId bgm_id;
     f64 *starts;     /* vec: clip start times */
     f64 *durs;       /* vec: clip durations   */
@@ -76,7 +90,8 @@ static void rebuild_timing(Playback *pb) {
     }
     pb->total = project_timeline_duration(p);
     pb->loop = p->loop;
-    pb->single_loop = n == 1 && p->loop;
+    /* one looping clip plays seamlessly on its own - unless other tracks set the timeline length */
+    pb->single_loop = n == 1 && p->loop && uw_vec_len(p->tclips) == 0;
 }
 
 static void clip_transitions(Playback *pb, int i, UwTransition *in_k, f64 *in_d, UwTransition *out_k, f64 *out_d) {
@@ -124,6 +139,20 @@ static f32 player_gain(const Playback *pb, const ClipPlayer *p, f64 s) {
     return (f32)UW_CLAMP(g, 0.0, 4.0);
 }
 
+/* fades of a track clip at local time s (picture and sound) */
+static f64 track_fade(const TrackPlayer *tp, f64 s) {
+    f64 f = 1.0;
+    if (tp->fade_in > 0.01f && s < tp->fade_in) f *= UW_MAX(s, 0.0) / tp->fade_in;
+    f64 rem = tp->dur - s;
+    if (tp->fade_out > 0.01f && rem < tp->fade_out) f *= UW_MAX(rem, 0.0) / tp->fade_out;
+    return UW_CLAMP(f, 0.0, 1.0);
+}
+
+static f32 track_gain(const Playback *pb, const TrackPlayer *tp, f64 s) {
+    f64 g = (f64)tp->volume * pb->volume * pb->proj->master_volume * track_fade(tp, s);
+    return (f32)UW_CLAMP(g, 0.0, 4.0);
+}
+
 /* ---- audio callback ---------------------------------------------------------------- */
 static void audio_render(void *user, f32 *out, int frames) {
     Playback *pb = (Playback *)user;
@@ -141,6 +170,14 @@ static void audio_render(void *user, f32 *out, int frames) {
         if (pb->bgm && !pb->muted) {
             f32 g = (f32)UW_CLAMP((f64)pb->proj->bgm_volume * pb->volume * pb->proj->master_volume, 0.0, 4.0);
             media_audio_mix(pb->bgm, T0, out, frames, g, g);
+        }
+        for (int i = 0; i < MAX_TRACK_PLAYERS && !pb->muted; i++) {
+            TrackPlayer *tp = &pb->tracks[i];
+            if (!tp->used || !tp->src || tp->volume <= 0) continue;
+            f64 s0 = T0 - tp->abs_start, s1 = s0 + dt;
+            if (s1 <= 0 || s0 >= tp->dur) continue;
+            f32 g0 = track_gain(pb, tp, s0), g1 = track_gain(pb, tp, s1);
+            media_audio_mix(tp->src, s0, out, frames, g0, g1);
         }
         pb->t_abs = T0 + dt;
         if (!pb->loop && pb->t_abs >= pb->total) {
@@ -266,6 +303,113 @@ static void sync_players(Playback *pb, f64 lo, f64 hi, f64 t_now) {
     }
 }
 
+/* ---- track players ------------------------------------------------------------------------- */
+typedef struct TInst { int tclip; i64 iteration; f64 abs_start, dur; } TInst;
+
+static int required_tracks(Playback *pb, f64 lo, f64 hi, TInst *out, int max) {
+    UwProject *p = pb->proj;
+    int k = 0;
+    i64 it0 = pb->loop && pb->total > 0 ? (i64)floor(UW_MAX(lo, 0.0) / pb->total) : 0;
+    i64 it1 = pb->loop ? it0 + 1 : 0;
+    for (i64 it = it0; it <= it1; it++)
+        for (size_t i = 0; i < uw_vec_len(p->tclips) && k < max; i++) {
+            const UwTrackClip *c = &p->tclips[i];
+            const UwTrack *t = project_find_track(p, c->track, NULL);
+            if (!t || (t->kind == UW_TRACK_VIDEO && t->hidden && (t->muted || c->muted))) continue;
+            f64 s = (f64)it * pb->total + c->start, d = project_tclip_duration(p, c);
+            if (s + d > lo && s < hi) out[k++] = (TInst){ (int)i, it, s, d };
+        }
+    return k;
+}
+
+static bool track_matches(Playback *pb, const TrackPlayer *tp, const TInst *in) {
+    const UwTrackClip *c = &pb->proj->tclips[in->tclip];
+    return tp->used && tp->iteration == in->iteration && !strcmp(tp->tclip_id, c->id) && !strcmp(tp->asset_id, c->asset) &&
+           tp->in == c->in && tp->out == c->out && fabs(tp->abs_start - in->abs_start) < 1e-6;
+}
+
+/* live parameters (volume, fades, mute) copied for the audio thread */
+static void track_params(Playback *pb, TrackPlayer *tp, const UwTrackClip *c) {
+    const UwTrack *t = project_find_track(pb->proj, c->track, NULL);
+    tp->volume = (c->muted || !t || t->muted) ? 0.0f : c->volume * t->volume;
+    tp->fade_in = c->fade_in;
+    tp->fade_out = c->fade_out;
+    tp->video = t && t->kind == UW_TRACK_VIDEO;
+    snprintf(tp->track_id, UW_ID_LEN, "%s", c->track);
+}
+
+static void track_open(Playback *pb, TrackPlayer *tp, const TInst *in, f64 t_abs) {
+    UwProject *p = pb->proj;
+    const UwTrackClip *c = &p->tclips[in->tclip];
+    const UwAsset *a = project_find_asset(p, c->asset);
+    memset(tp, 0, sizeof *tp);
+    tp->used = true;
+    tp->iteration = in->iteration;
+    tp->abs_start = in->abs_start;
+    tp->dur = in->dur;
+    tp->in = c->in;
+    tp->out = c->out;
+    tp->start = c->start;
+    snprintf(tp->tclip_id, UW_ID_LEN, "%s", c->id);
+    snprintf(tp->asset_id, UW_ID_LEN, "%s", c->asset);
+    track_params(pb, tp, c);
+    if (!a) return;
+    UwMediaIo io;
+    const char *path = NULL;
+    if (!asset_media_io(a, &io, &path)) return;
+    MediaOpenParams mp = { 0 };
+    mp.path = path;
+    mp.io = path ? NULL : &io;
+    mp.want_video = tp->video && a->type != UW_ASSET_AUDIO;
+    mp.want_audio = (pb->audio_clock || pb->decode_audio) && a->type != UW_ASSET_IMAGE;
+    mp.hw_decode = true;
+    mp.range_in = c->in;
+    mp.range_out = c->out;
+    mp.start_at = UW_CLAMP(t_abs - in->abs_start, 0.0, in->dur);
+    tp->src = media_open(&mp);
+}
+
+static void track_close(TrackPlayer *tp) {
+    if (tp->src) media_close_async(tp->src);
+    memset(tp, 0, sizeof *tp);
+}
+
+static void sync_tracks(Playback *pb, f64 lo, f64 hi, f64 t_now) {
+    TInst req[MAX_TRACK_PLAYERS];
+    int nreq = required_tracks(pb, lo, hi, req, MAX_TRACK_PLAYERS);
+    bool keep[MAX_TRACK_PLAYERS] = { 0 }, have[MAX_TRACK_PLAYERS] = { 0 };
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++)
+        for (int r = 0; r < nreq; r++)
+            if (!have[r] && track_matches(pb, &pb->tracks[i], &req[r])) { keep[i] = have[r] = true; break; }
+    uw_mutex_lock(&pb->lock);
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        if (pb->tracks[i].used && !keep[i]) track_close(&pb->tracks[i]);
+        else if (keep[i]) {   /* volume / fades / mute may have changed */
+            UwTrackClip *c = project_find_tclip(pb->proj, pb->tracks[i].tclip_id, NULL);
+            if (c) track_params(pb, &pb->tracks[i], c);
+        }
+    }
+    uw_mutex_unlock(&pb->lock);
+    for (int r = 0; r < nreq; r++) {
+        if (have[r]) continue;
+        for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+            if (pb->tracks[i].used) continue;
+            TrackPlayer tmp;
+            track_open(pb, &tmp, &req[r], t_now);
+            uw_mutex_lock(&pb->lock);
+            pb->tracks[i] = tmp;
+            uw_mutex_unlock(&pb->lock);
+            break;
+        }
+    }
+}
+
+static bool track_covers(const TrackPlayer *tp, f64 t_abs, f64 *s) {
+    if (!tp->used) return false;
+    *s = t_abs - tp->abs_start;
+    return *s >= -1e-6 && *s < tp->dur;
+}
+
 /* wall background videos and video layers: muted, looping, slaved to the timeline */
 static void sync_aux(Playback *pb) {
     UwProject *p = pb->proj;
@@ -350,6 +494,7 @@ static void sync_bgm(Playback *pb) {
 static void close_all(Playback *pb) {
     uw_mutex_lock(&pb->lock);
     for (int i = 0; i < MAX_PLAYERS; i++) if (pb->players[i].used) player_close(&pb->players[i]);
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) if (pb->tracks[i].used) track_close(&pb->tracks[i]);
     uw_mutex_unlock(&pb->lock);
 }
 
@@ -365,6 +510,7 @@ Playback *playback_create(UwProject *proj, bool use_audio, const char *audio_dev
         pb->latency = audio_out_latency();
     }
     sync_players(pb, 0, PRELOAD_AHEAD, 0);
+    sync_tracks(pb, 0, PRELOAD_AHEAD, 0);
     sync_aux(pb);
     sync_bgm(pb);
     return pb;
@@ -450,6 +596,11 @@ void playback_pause(Playback *pb) {
             if (s >= 0 && (pl->loop_mode || s < pl->dur)) media_seek(pl->src, s, true);
         }
     }
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        f64 s;
+        if (tp->src && track_covers(tp, pb->render_t, &s)) media_seek(tp->src, s, true);
+    }
 }
 
 void playback_toggle(Playback *pb) {
@@ -490,6 +641,13 @@ void playback_seek(Playback *pb, f64 t) {
         }
     }
     sync_players(pb, newabs - 0.05, newabs + PRELOAD_AHEAD, newabs);
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        if (!tp->used || !tp->src) continue;
+        f64 s = newabs - tp->abs_start;
+        media_seek(tp->src, UW_CLAMP(s, 0.0, tp->dur), true);
+    }
+    sync_tracks(pb, newabs - 0.05, newabs + PRELOAD_AHEAD, newabs);
     for (int i = 0; i < 8; i++) if (pb->aux[i].used && pb->aux[i].src) media_seek(pb->aux[i].src, newabs, true);
     if (pb->bgm) media_seek(pb->bgm, newabs, true);
 }
@@ -519,6 +677,7 @@ void playback_manual_video_time(Playback *pb, f64 t) {
     pb->render_t = t;
     pb->render_valid = true;
     sync_players(pb, t - 0.05, t + PRELOAD_AHEAD, t);
+    sync_tracks(pb, t - 0.05, t + PRELOAD_AHEAD, t);
 }
 
 bool playback_manual_video_ready(Playback *pb) {
@@ -528,6 +687,11 @@ bool playback_manual_video_ready(Playback *pb) {
         f64 s;
         if (!player_covers(pb, &pb->players[i], t, &s)) continue;
         if (pb->players[i].src && !media_frame_ready(pb->players[i].src, pb->players[i].loop_mode ? s : UW_MIN(s, pb->players[i].dur - 0.001))) return false;
+    }
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        f64 s;
+        if (tp->video && tp->src && track_covers(tp, t, &s) && !media_frame_ready(tp->src, UW_MIN(s, tp->dur - 0.001))) return false;
     }
     return true;
 }
@@ -542,6 +706,13 @@ bool playback_manual_audio_ready(Playback *pb, f64 t, int frames) {
         if (!media_audio_ready(p->src, p->loop_mode ? s1 : UW_MIN(s1, p->dur))) return false;
     }
     if (pb->bgm && !media_audio_ready(pb->bgm, t1)) return false;
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        if (!tp->used || !tp->src || tp->volume <= 0) continue;
+        f64 s0 = t - tp->abs_start, s1 = t1 - tp->abs_start;
+        if (s1 <= 0 || s0 >= tp->dur) continue;
+        if (!media_audio_ready(tp->src, UW_MIN(s1, tp->dur))) return false;
+    }
     return true;
 }
 
@@ -588,6 +759,7 @@ f64 playback_update(Playback *pb) {
     pb->render_qpc = now;
 
     sync_players(pb, UW_MIN(pb->render_t, T) - 0.05, UW_MAX(pb->render_t, T) + PRELOAD_AHEAD, T);
+    sync_tracks(pb, UW_MIN(pb->render_t, T) - 0.05, UW_MAX(pb->render_t, T) + PRELOAD_AHEAD, T);
 
     if (pb->playing && pb->waiting && playback_all_ready(pb)) {
         uw_mutex_lock(&pb->lock);
@@ -616,6 +788,11 @@ bool playback_all_ready(Playback *pb) {
         if (!player_covers(pb, pl, pb->t_abs, &s)) continue;
         if (pl->src && !media_ready(pl->src)) return false;
     }
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        f64 s;
+        if (tp->src && track_covers(tp, pb->t_abs, &s) && !media_ready(tp->src)) return false;
+    }
     return true;
 }
 
@@ -623,6 +800,7 @@ void playback_compose_input(Playback *pb, ComposeFrame *out) {
     memset(out, 0, sizeof *out);
     out->proj = pb->proj;
     out->t = to_timeline(pb, pb->render_t);
+    out->t_free = UW_MAX(pb->render_t, 0.0);
     {
         f64 period = pb->single_loop ? (uw_vec_len(pb->durs) ? pb->durs[0] : 0) : pb->total;
         out->iteration = (pb->loop && period > 0) ? (i64)floor(UW_MAX(pb->render_t, 0.0) / period) : 0;
@@ -650,6 +828,7 @@ void playback_compose_input(Playback *pb, ComposeFrame *out) {
         if (cc->frame && fresh) {
             cc->reset_history = pl->frames_shown == 0;
             pl->frames_shown++;
+            pl->shown_total++;
         }
         cc->slot = pl->slot;
         f64 local = pl->loop_mode && pl->dur > 0 ? fmod(UW_MAX(s, 0.0), pl->dur) : s;
@@ -668,9 +847,76 @@ void playback_compose_input(Playback *pb, ComposeFrame *out) {
         AuxPlayer *ap = &pb->aux[i];
         if (!ap->used || !ap->src || out->naux >= 8) continue;
         out->aux[out->naux].asset = ap->asset;
-        out->aux[out->naux].frame = media_video_frame(ap->src, UW_MAX(pb->render_t, 0.0), NULL);
+        bool fresh = false;
+        out->aux[out->naux].frame = media_video_frame(ap->src, UW_MAX(pb->render_t, 0.0), &fresh);
+        if (fresh) ap->shown_total++;
         out->naux++;
     }
+    /* overlay videos: in track order (V2 at the bottom), then by start */
+    for (size_t ti = 0; ti < uw_vec_len(pb->proj->tracks); ti++) {
+        const UwTrack *tr = &pb->proj->tracks[ti];
+        if (tr->kind != UW_TRACK_VIDEO || tr->hidden) continue;
+        for (int i = 0; i < MAX_TRACK_PLAYERS && out->noverlays < 8; i++) {
+            TrackPlayer *tp = &pb->tracks[i];
+            f64 s;
+            if (!tp->video || !tp->src || strcmp(tp->track_id, tr->id) || !track_covers(tp, pb->render_t, &s)) continue;
+            const UwTrackClip *c = project_find_tclip(pb->proj, tp->tclip_id, NULL);
+            if (!c) continue;
+            const VideoFrame *f = media_video_frame(tp->src, s, NULL);
+            if (!f) continue;
+            out->overlays[out->noverlays].clip = c;
+            out->overlays[out->noverlays].frame = f;
+            out->overlays[out->noverlays].opacity = (f32)(c->opacity * track_fade(tp, s));
+            out->noverlays++;
+        }
+    }
+}
+
+static void dbg_fill(PlaybackSourceDebug *d, MediaSource *src, const UwProject *p, const char *asset_id, i64 shown) {
+    d->src = src;
+    const UwAsset *a = project_find_asset(p, asset_id);
+    snprintf(d->file, sizeof d->file, "%s", a && a->name ? a->name : asset_id);
+    const MediaInfo *mi = media_info(src);
+    if (mi) d->info = *mi;
+    media_stats(src, &d->st);
+    d->shown = d->st.presented;
+    UW_UNUSED(shown);
+}
+
+int playback_debug_sources(Playback *pb, PlaybackSourceDebug *out, int max) {
+    int n = 0;
+    for (int i = 0; i < MAX_PLAYERS && n < max; i++) {
+        ClipPlayer *pl = &pb->players[i];
+        if (!pl->used || !pl->src) continue;
+        PlaybackSourceDebug *d = &out[n++];
+        memset(d, 0, sizeof *d);
+        snprintf(d->role, sizeof d->role, "片段 %d%s", pl->clip_index + 1, player_covers(pb, pl, pb->render_t, &(f64){ 0 }) ? "" : " (预加载)");
+        dbg_fill(d, pl->src, pb->proj, pl->asset_id, pl->shown_total);
+    }
+    for (int i = 0; i < 8 && n < max; i++) {
+        AuxPlayer *ap = &pb->aux[i];
+        if (!ap->used || !ap->src) continue;
+        PlaybackSourceDebug *d = &out[n++];
+        memset(d, 0, sizeof *d);
+        snprintf(d->role, sizeof d->role, "墙面视频");
+        dbg_fill(d, ap->src, pb->proj, ap->asset, ap->shown_total);
+    }
+    for (int i = 0; i < MAX_TRACK_PLAYERS && n < max; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        if (!tp->used || !tp->src) continue;
+        const UwTrack *t = project_find_track(pb->proj, tp->track_id, NULL);
+        PlaybackSourceDebug *d = &out[n++];
+        memset(d, 0, sizeof *d);
+        snprintf(d->role, sizeof d->role, "%s 轨", t ? project_track_label(pb->proj, t) : "?");
+        dbg_fill(d, tp->src, pb->proj, tp->asset_id, 0);
+    }
+    if (pb->bgm && n < max) {
+        PlaybackSourceDebug *d = &out[n++];
+        memset(d, 0, sizeof *d);
+        snprintf(d->role, sizeof d->role, "背景音乐");
+        dbg_fill(d, pb->bgm, pb->proj, pb->bgm_id, 0);
+    }
+    return n;
 }
 
 void playback_status(Playback *pb, PlaybackStatus *st) {

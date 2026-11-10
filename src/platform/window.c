@@ -284,7 +284,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SETCURSOR:
         if (LOWORD(lp) == HTCLIENT) {
             if (w->cursor_hidden) { SetCursor(NULL); return TRUE; }
-            static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT };
+            static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW };
             int c = UW_CLAMP(w->cursor, 0, (int)UW_ARRAY_COUNT(ids) - 1);
             SetCursor(LoadCursorW(NULL, ids[c]));
             return TRUE;
@@ -442,7 +442,7 @@ void uw_window_set_cursor(UwWindow *w, int cursor) {
     POINT p;
     GetCursorPos(&p);
     if (WindowFromPoint(p) == w->hwnd) {
-        static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT };
+        static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW };
         int c = UW_CLAMP(cursor, 0, (int)UW_ARRAY_COUNT(ids) - 1);
         if (!w->cursor_hidden) SetCursor(LoadCursorW(NULL, ids[c]));
     }

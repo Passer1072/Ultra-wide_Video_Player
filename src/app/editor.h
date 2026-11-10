@@ -9,7 +9,7 @@
 #include "../compose/layers.h"
 #include "../ui/ui.h"
 
-typedef enum SelKind { SEL_NONE, SEL_WALL, SEL_CLIP, SEL_LAYER, SEL_ASSET } SelKind;
+typedef enum SelKind { SEL_NONE, SEL_WALL, SEL_CLIP, SEL_LAYER, SEL_ASSET, SEL_TCLIP } SelKind;   /* TCLIP: clip on V2.. / A2.. */
 
 typedef struct Thumb {
     UwId asset;
@@ -94,14 +94,31 @@ UwAsset *editor_sel_asset(void);
 int      editor_import(char **paths, int n, bool add_videos_to_playlist);   /* returns imported count */
 void     editor_import_quiet(bool quiet);                 /* suppress the "imported" toast (library / templates) */
 UwClip  *editor_add_clip(const char *asset_id, int index);
+/* extra tracks (V2.. overlay videos, A2.. audio) */
+UwTrack *editor_add_track(UwTrackKind kind);
+bool     editor_delete_track(const char *id);                 /* with its clips */
+UwTrackClip *editor_add_tclip(const char *track_id, const char *asset_id, f64 start);
+bool     editor_delete_tclip(const char *id);
+UwTrackClip *editor_split_tclip(const char *id, f64 t);        /* t = timeline time; returns the second half */
+UwTrackClip *editor_duplicate_tclip(const char *id);          /* copy right behind the original */
+UwClip  *editor_split_clip(const char *id, f64 t);            /* playlist clip at timeline time t; returns the second half */
+bool     editor_split_at_playhead(void);                       /* the selected clip (V1 or a track); toasts when it cannot */
+UwTrackClip *editor_sel_tclip(void);
+UwTrack *editor_track_for(UwTrackKind kind);                   /* first track of that kind (created if missing) */
 bool     editor_remove_clip(const char *id);
 bool     editor_move_clip(const char *id, int new_index);
+/* Region locked (UwRegionMode): no template changes, no edits. guard() also tells the user. */
+bool editor_region_locked(UwWallId w);
+bool editor_region_guard(UwWallId w);
 UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id, const char *text);
 bool     editor_delete_layer(const char *id);
 UwLayer *editor_duplicate_layer(const char *id);
 bool     editor_move_layer(const char *id, int delta);    /* z-order within its wall */
 bool     editor_delete_asset(const char *id);
 void     editor_set_split(int a, int b);
+/* video frame on the centre wall: fractions of the centre wall, NULL = automatic. Side-area layouts follow. */
+void     editor_set_video_frame(const f32 *fr);
+void     editor_set_video_frame_rect(UwRect r);
 void     editor_apply_template(int which);                /* 0 enterprise 1 immersive 2 minimal */
 struct UwVenue;
 void     editor_apply_venue(const struct UwVenue *v);     /* geometry + proportional layer retarget, one undo step */
@@ -126,6 +143,8 @@ ID3D11ShaderResourceView *editor_thumb(const char *asset_id, int *w, int *h);
 
 /* UI */
 void editor_build_ui(int w, int h);
+void editor_render_canvas_now(bool settled);
+void editor_debug_compose(f64 *cpu_ms, f64 *gpu_ms, i64 *count);   /* last canvas compose: CPU submit ms, GPU ms; total count */  /* compose E->canvas now; settled = skip entrance animations (baking) */
 void editor_status(const char *fmt, ...);
 
 #endif

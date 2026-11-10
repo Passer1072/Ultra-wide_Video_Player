@@ -77,7 +77,7 @@ void project_defaults_wallbg(UwWallBg *bg) { wall_defaults(bg); }
 
 UwProject *project_new(void) {
     UwProject *p = UW_NEW(UwProject);
-    p->version = 1;
+    p->version = UW_PROJECT_VERSION;
     p->title = uw_strdup("未命名项目");
     p->canvas_w = 7680;
     p->canvas_h = 1080;
@@ -115,7 +115,11 @@ void project_free(UwProject *p) {
     for (int w = 0; w < UW_REGION_COUNT; w++) {
         for (size_t i = 0; i < uw_vec_len(p->walls[w].layers); i++) project_layer_free(&p->walls[w].layers[i]);
         uw_vec_free(p->walls[w].layers);
+        for (size_t i = 0; i < uw_vec_len(p->walls[w].content); i++) uw_free(p->walls[w].content[i].text);
+        uw_vec_free(p->walls[w].content);
     }
+    uw_vec_free(p->tracks);
+    uw_vec_free(p->tclips);
     uw_free(p->title);
     uw_free(p);
 }
@@ -150,26 +154,132 @@ UwLayer *project_find_layer(const UwProject *p, const char *id, UwWallId *wall, 
     return NULL;
 }
 
-UwRect project_wall_rect(const UwProject *p, UwWallId w) {
+static bool   g_bar_ovr_on;
+static UwRect g_bar_ovr;
+void project_set_bar_override(const UwRect *video) { g_bar_ovr_on = video != NULL; if (video) g_bar_ovr = *video; }
+
+static UwRect centre_rect(const UwProject *p) {
     f32 a = (f32)UW_CLAMP(p->split[0], 0, p->canvas_w);
     f32 b = (f32)UW_CLAMP(p->split[1], (int)a, p->canvas_w);
+    return (UwRect){ a, 0, b - a, (f32)p->canvas_h };
+}
+
+/* fixed-width side areas (set_zone bar_width) only apply while the video frame is automatic */
+static bool fixed_bars(const UwProject *p) { return p->bar_width > 0 && !project_video_frame_manual(p); }
+
+static f32 fixed_bar_width(const UwProject *p) {
+    UwRect C = centre_rect(p);
+    return UW_CLAMP((f32)p->bar_width, 0.0f, UW_MAX(C.w * 0.5f - 16.0f, 0.0f));
+}
+
+static UwRect wall_rect(const UwProject *p, UwWallId w, bool design) {
+    UwRect C = centre_rect(p);
     UwRect r = { 0, 0, 0, (f32)p->canvas_h };
     switch (w) {
-    case UW_WALL_LEFT: r.x = 0; r.w = a; break;
-    case UW_WALL_CENTER: r.x = a; r.w = b - a; break;
-    case UW_ZONE_BAR_LEFT: r.x = a; r.w = project_bar_width(p); break;
-    case UW_ZONE_BAR_RIGHT: { f32 bw = project_bar_width(p); r.x = b - bw; r.w = bw; break; }
-    default: r.x = b; r.w = (f32)p->canvas_w - b; break;
+    case UW_WALL_LEFT: r.x = 0; r.w = C.x; break;
+    case UW_WALL_CENTER: r = C; break;
+    case UW_ZONE_BAR_LEFT:
+    case UW_ZONE_BAR_RIGHT: {
+        if (fixed_bars(p)) {
+            f32 bw = fixed_bar_width(p);
+            r.x = w == UW_ZONE_BAR_LEFT ? C.x : C.x + C.w - bw;
+            r.w = bw;
+            break;
+        }
+        UwRect F = !design && g_bar_ovr_on ? g_bar_ovr : project_video_frame(p);
+        f32 fl = UW_CLAMP(F.x, C.x, C.x + C.w), fr = UW_CLAMP(F.x + F.w, fl, C.x + C.w);
+        if (w == UW_ZONE_BAR_LEFT) { r.x = C.x; r.w = floorf(fl - C.x); }
+        else { r.x = ceilf(fr); r.w = UW_MAX(0.0f, C.x + C.w - ceilf(fr)); }
+        break;
+    }
+    default: r.x = C.x + C.w; r.w = (f32)p->canvas_w - (C.x + C.w); break;
     }
     return r;
 }
 
+UwRect project_wall_rect(const UwProject *p, UwWallId w) { return wall_rect(p, w, false); }
+UwRect project_wall_rect_design(const UwProject *p, UwWallId w) { return wall_rect(p, w, true); }
+
 f32 project_bar_width(const UwProject *p) {
-    f32 a = (f32)UW_CLAMP(p->split[0], 0, p->canvas_w);
-    f32 b = (f32)UW_CLAMP(p->split[1], (int)a, p->canvas_w);
-    f32 cw = b - a, ch = (f32)p->canvas_h;
-    f32 bw = p->bar_width > 0 ? (f32)p->bar_width : floorf((cw - ch * 16.0f / 9.0f) * 0.5f);
-    return UW_CLAMP(bw, 0.0f, UW_MAX(cw * 0.5f - 16.0f, 0.0f));
+    if (fixed_bars(p)) return fixed_bar_width(p);
+    return project_wall_rect_design(p, UW_ZONE_BAR_LEFT).w;
+}
+
+/* ---- video frame ---------------------------------------------------------------------------------------------- */
+bool project_video_frame_manual(const UwProject *p) { return p->vframe[2] > 0.001f && p->vframe[3] > 0.001f; }
+
+static f32 asset_aspect(const UwAsset *a) {
+    if (!a) return 0;
+    int w = a->type == UW_ASSET_IMAGE ? a->img_w : a->info.width, h = a->type == UW_ASSET_IMAGE ? a->img_h : a->info.height;
+    if (w <= 0 || h <= 0) return 0;
+    if (a->info.rotation == 90 || a->info.rotation == 270) { int t = w; w = h; h = t; }
+    return (f32)w / (f32)h;
+}
+
+f32 project_primary_aspect(const UwProject *p) {
+    for (size_t i = 0; i < uw_vec_len(p->clips); i++) {
+        f32 a = asset_aspect(project_find_asset(p, p->clips[i].asset));
+        if (a > 0) return a;
+    }
+    return 16.0f / 9.0f;
+}
+
+UwRect project_frac_rect(const UwProject *p, const f32 fr[4]) {
+    UwRect C = centre_rect(p);
+    return (UwRect){ C.x + fr[0] * C.w, C.y + fr[1] * C.h, fr[2] * C.w, fr[3] * C.h };
+}
+
+void project_rect_frac(const UwProject *p, UwRect r, f32 out[4]) {
+    UwRect C = centre_rect(p);
+    out[0] = C.w > 0 ? (r.x - C.x) / C.w : 0;
+    out[1] = C.h > 0 ? (r.y - C.y) / C.h : 0;
+    out[2] = C.w > 0 ? r.w / C.w : 0;
+    out[3] = C.h > 0 ? r.h / C.h : 0;
+}
+
+UwRect project_video_frame(const UwProject *p) {
+    UwRect C = centre_rect(p);
+    if (project_video_frame_manual(p)) return project_frac_rect(p, p->vframe);
+    if (p->bar_width > 0 && (project_region_custom(p, UW_ZONE_BAR_LEFT) || project_region_custom(p, UW_ZONE_BAR_RIGHT))) {
+        f32 bw = fixed_bar_width(p);   /* fixed side areas with content: the window between them */
+        return (UwRect){ C.x + bw, C.y, C.w - bw * 2, C.h };
+    }
+    f32 ar = project_primary_aspect(p);
+    UwRect F = C;
+    if (C.w / UW_MAX(C.h, 1.0f) > ar) { F.w = roundf(C.h * ar); F.x = C.x + roundf((C.w - F.w) * 0.5f); }
+    else { F.h = roundf(C.w / ar); F.y = C.y + roundf((C.h - F.h) * 0.5f); }
+    return F;
+}
+
+UwRect project_fit_rect(UwRect box, UwFit fit, int frame_w, int frame_h, f32 canvas_h) {
+    f32 fw = (f32)UW_MAX(frame_w, 1), fh = (f32)UW_MAX(frame_h, 1);
+    f32 sc;
+    switch (fit) {
+    case UW_FIT_STRETCH: return box;
+    case UW_FIT_COVER: sc = UW_MAX(box.w / fw, box.h / fh); break;
+    case UW_FIT_ORIGINAL: sc = canvas_h > 0 ? canvas_h / 1080.0f : 1.0f; break;   /* source pixels at 1080-line scale */
+    default: sc = UW_MIN(box.w / fw, box.h / fh); break;
+    }
+    UwRect V = { 0, 0, fw * sc, fh * sc };
+    V.x = box.x + (box.w - V.w) * 0.5f;
+    V.y = box.y + (box.h - V.h) * 0.5f;
+    return V;
+}
+
+UwRect project_clip_rect(const UwProject *p, const UwClip *c, int fw, int fh) {
+    if (c && c->own_frame && c->frame[2] > 0.001f && c->frame[3] > 0.001f) return project_frac_rect(p, c->frame);
+    UwRect F = project_video_frame(p);
+    UwFit fit = c ? c->fit : UW_FIT_CONTAIN;
+    if (fit != UW_FIT_CUSTOM) return project_fit_rect(F, fit, fw, fh, (f32)p->canvas_h);
+    /* legacy custom: scale on top of "contain", offset as a fraction of the frame */
+    UwRect V = project_fit_rect(F, UW_FIT_CONTAIN, fw, fh, (f32)p->canvas_h);
+    f32 s = c->scale > 0.01f ? c->scale : 1.0f;
+    f32 cx = V.x + V.w * 0.5f + c->offset_x * F.w, cy = V.y + V.h * 0.5f + c->offset_y * F.h;
+    V.w *= s;
+    V.h *= s;
+    V.x = cx - V.w * 0.5f;
+    V.y = cy - V.h * 0.5f;
+    return V;
 }
 
 UwWallId project_region_source(const UwProject *p, UwWallId w) {
@@ -188,15 +298,7 @@ bool project_region_custom(const UwProject *p, UwWallId w) {
     return p->walls[project_region_source(p, w)].bg.type != UW_BG_VIDEO_BLUR;
 }
 
-UwRect project_video_window(const UwProject *p) {
-    UwRect C = project_wall_rect(p, UW_WALL_CENTER);
-    if (project_region_custom(p, UW_ZONE_BAR_LEFT) || project_region_custom(p, UW_ZONE_BAR_RIGHT)) {
-        f32 bw = project_bar_width(p);
-        C.x += bw;
-        C.w -= bw * 2;
-    }
-    return C;
-}
+UwRect project_video_window(const UwProject *p) { return project_video_frame(p); }
 
 f64 project_clip_duration(const UwProject *p, const UwClip *c) {
     const UwAsset *a = project_find_asset(p, c->asset);
@@ -233,10 +335,66 @@ f64 project_clip_start(const UwProject *p, int index) {
 
 f64 project_timeline_duration(const UwProject *p) {
     size_t n = uw_vec_len(p->clips);
-    if (n == 0) return 30.0;
     f64 t = 0;
     for (size_t i = 0; i < n; i++) t += project_clip_duration(p, &p->clips[i]) - clip_overlap(p, (int)i);
+    /* clips on the other tracks extend the timeline */
+    for (size_t i = 0; i < uw_vec_len(p->tclips); i++) t = UW_MAX(t, p->tclips[i].start + project_tclip_duration(p, &p->tclips[i]));
+    if (n == 0 && !uw_vec_len(p->tclips)) return 30.0;
     return t > 0.5 ? t : 0.5;
+}
+
+/* ---- tracks ------------------------------------------------------------------------------------------------- */
+UwTrack *project_find_track(const UwProject *p, const char *id, int *index) {
+    if (!id) return NULL;
+    for (size_t i = 0; i < uw_vec_len(p->tracks); i++)
+        if (!strcmp(p->tracks[i].id, id)) { if (index) *index = (int)i; return &p->tracks[i]; }
+    return NULL;
+}
+
+UwTrackClip *project_find_tclip(const UwProject *p, const char *id, int *index) {
+    if (!id) return NULL;
+    for (size_t i = 0; i < uw_vec_len(p->tclips); i++)
+        if (!strcmp(p->tclips[i].id, id)) { if (index) *index = (int)i; return &p->tclips[i]; }
+    return NULL;
+}
+
+int project_track_number(const UwProject *p, const UwTrack *t) {
+    int n = 2;
+    for (size_t i = 0; i < uw_vec_len(p->tracks) && &p->tracks[i] != t; i++) if (p->tracks[i].kind == t->kind) n++;
+    return n;
+}
+
+const char *project_track_label(const UwProject *p, const UwTrack *t) {
+    static char buf[48];
+    if (t->name[0]) snprintf(buf, sizeof buf, "%s", t->name);
+    else snprintf(buf, sizeof buf, "%c%d", t->kind == UW_TRACK_VIDEO ? 'V' : 'A', project_track_number(p, t));
+    return buf;
+}
+
+UwRect project_tclip_box(const UwProject *p, const UwTrackClip *c) {
+    if (c->frame[2] > 0.001f && c->frame[3] > 0.001f) return project_frac_rect(p, c->frame);
+    return project_video_frame(p);
+}
+
+UwRect project_tclip_rect(const UwProject *p, const UwTrackClip *c, int fw, int fh) {
+    return project_fit_rect(project_tclip_box(p, c), c->fit, fw, fh, (f32)p->canvas_h);
+}
+
+f64 project_tclip_duration(const UwProject *p, const UwTrackClip *c) {
+    const UwAsset *a = project_find_asset(p, c->asset);
+    f64 len = a ? a->info.duration : 0;
+    if (a && (a->type == UW_ASSET_IMAGE || a->info.is_image)) len = c->out > 0 ? c->out : 10.0;
+    f64 out = c->out > 0 ? c->out : len;
+    if (len > 0 && out > len) out = len;
+    f64 d = out - c->in;
+    return d > 0.04 ? d : 0.04;
+}
+
+void project_defaults_tclip(UwTrackClip *c) {
+    memset(c, 0, sizeof *c);
+    c->fit = UW_FIT_CONTAIN;
+    c->opacity = 1.0f;
+    c->volume = 1.0f;
 }
 
 void project_layer_range(const UwProject *p, const UwLayer *l, f64 *start, f64 *end) {
@@ -262,4 +420,32 @@ void project_layer_range(const UwProject *p, const UwLayer *l, f64 *start, f64 *
 const char *project_wall_name(UwWallId w) {
     static const char *names[] = { "左墙", "中墙", "右墙", "中墙左侧区域", "中墙右侧区域" };
     return (unsigned)w < UW_REGION_COUNT ? names[w] : "?";
+}
+
+/* ---- template roles ---------------------------------------------------------------------------------------- */
+int project_layer_content_sig(const UwLayer *l) {
+    u32 h = 2166136261u;
+    const char *s = l->type == UW_LAYER_TEXT ? (l->text.text ? l->text.text : "") : (l->type == UW_LAYER_IMAGE || l->type == UW_LAYER_VIDEO) ? l->asset : "";
+    for (; *s; s++) h = (h ^ (u8)*s) * 16777619u;
+    return (int)(h & 0x7FFFFFFF);
+}
+
+UwRoleContent *project_role_content(UwWall *w, const char *role) {
+    if (!role || !role[0]) return NULL;
+    for (size_t i = 0; i < uw_vec_len(w->content); i++) if (!strcmp(w->content[i].role, role)) return &w->content[i];
+    return NULL;
+}
+
+void project_role_content_set(UwWall *w, const char *role, const char *text, const char *asset) {
+    if (!role || !role[0]) return;
+    UwRoleContent *c = project_role_content(w, role);
+    if (!c) {
+        UwRoleContent n;
+        memset(&n, 0, sizeof n);
+        snprintf(n.role, UW_ID_LEN, "%s", role);
+        uw_vec_push(w->content, n);
+        c = &w->content[uw_vec_len(w->content) - 1];
+    }
+    if (text) { uw_free(c->text); c->text = uw_strdup(text); }
+    if (asset) snprintf(c->asset, UW_ID_LEN, "%s", asset);
 }

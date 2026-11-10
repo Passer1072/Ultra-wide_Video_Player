@@ -9,6 +9,8 @@
 #include "../media/media.h"
 
 #define UW_ID_LEN 24
+/* 2: layers record template roles (from_template / role); older files' layers all came from templates */
+#define UW_PROJECT_VERSION 2
 typedef char UwId[UW_ID_LEN];
 
 /* Display regions. The three physical walls come first; regions 3/4 are the areas inside the centre wall
@@ -31,7 +33,8 @@ typedef struct UwAsset {
     int         img_w, img_h;   /* images */
 } UwAsset;
 
-typedef enum UwFit { UW_FIT_CONTAIN, UW_FIT_COVER, UW_FIT_STRETCH, UW_FIT_CUSTOM, UW_FIT_COUNT } UwFit;
+/* original = the video's own pixels (1:1), centred */
+typedef enum UwFit { UW_FIT_CONTAIN, UW_FIT_COVER, UW_FIT_STRETCH, UW_FIT_CUSTOM, UW_FIT_ORIGINAL, UW_FIT_COUNT } UwFit;
 
 typedef enum UwFillMode {
     UW_FILL_BLUR,          /* blurred, zoomed copy of the video (default)   */
@@ -73,14 +76,43 @@ typedef struct UwClip {
     bool muted;
     UwTransition transition; /* into the next clip                   */
     f64  transition_dur;
+    bool own_frame;          /* own position / size instead of the project's video frame */
+    f32  frame[4];           /* x, y, w, h as fractions of the centre wall */
 } UwClip;
+
+typedef enum UwBlendMode { UW_BLEND_NORMAL, UW_BLEND_ADD, UW_BLEND_SCREEN, UW_BLEND_MULTIPLY, UW_BLEND_COUNT } UwBlendMode;
+
+/* ---- extra tracks (Pr-style): V2.. overlay videos on the centre wall, A2.. audio ---------- */
+typedef enum UwTrackKind { UW_TRACK_VIDEO, UW_TRACK_AUDIO, UW_TRACK_KIND_COUNT } UwTrackKind;
+
+typedef struct UwTrack {
+    UwId        id;
+    UwTrackKind kind;
+    char        name[32];       /* optional label ("" = V2 / A2 ...) */
+    bool        hidden, muted, locked;
+    f32         volume;
+} UwTrack;
+
+typedef struct UwTrackClip {
+    UwId  id;
+    UwId  track;
+    UwId  asset;
+    f64   start;               /* timeline seconds */
+    f64   in, out;             /* media seconds; out <= 0 => to the end of the media */
+    f32   frame[4];            /* video: x, y, w, h as fractions of the centre wall (w <= 0 => the video frame) */
+    UwFit fit;                 /* how the picture sits in that rectangle */
+    f32   opacity;
+    UwBlendMode blend;
+    f32   volume;
+    bool  muted;
+    f32   fade_in, fade_out;   /* seconds (picture and sound) */
+} UwTrackClip;
 
 /* ---- layers -------------------------------------------------------------- */
 typedef enum UwLayerType {
     UW_LAYER_IMAGE, UW_LAYER_TEXT, UW_LAYER_VIDEO, UW_LAYER_EFFECT, UW_LAYER_SHAPE, UW_LAYER_TYPE_COUNT
 } UwLayerType;
 
-typedef enum UwBlendMode { UW_BLEND_NORMAL, UW_BLEND_ADD, UW_BLEND_SCREEN, UW_BLEND_MULTIPLY, UW_BLEND_COUNT } UwBlendMode;
 
 typedef enum UwAnimIn {
     UW_IN_NONE, UW_IN_FADE, UW_IN_SLIDE_UP, UW_IN_SLIDE_DOWN, UW_IN_SLIDE_LEFT, UW_IN_SLIDE_RIGHT,
@@ -105,6 +137,16 @@ typedef enum UwEffect {
     UW_FX_AURORA,          /* aurora / wave ribbons       */
     UW_FX_DOT_GRID,        /* animated dot matrix         */
     UW_FX_AMBIENT,         /* main video ambient light    */
+    UW_FX_STARFIELD,       /* warp-speed star streaks     */
+    UW_FX_PLEXUS,          /* nodes joined by lines       */
+    UW_FX_WAVES,           /* flowing silk lines          */
+    UW_FX_SMOKE,           /* drifting smoke / fog        */
+    UW_FX_RAYS,            /* light rays from above       */
+    UW_FX_GRID,            /* moving perspective grid     */
+    UW_FX_RIPPLE,          /* water ripples               */
+    UW_FX_HEX,             /* hexagon grid pulses         */
+    UW_FX_CONFETTI,        /* falling confetti / petals   */
+    UW_FX_DATASTREAM,      /* falling data columns        */
     UW_FX_COUNT
 } UwEffect;
 
@@ -163,6 +205,11 @@ typedef struct UwLayer {
     UwColor fx_colors[4];
     UwColor shape_color;       /* shape: rounded rect               */
     f32     shape_radius;
+    /* templates: layers made by a template carry a content role ("title", "subtitle", "logo", ...). The user's
+       own text / picture for a role survives switching to another template (see UwWall.content). */
+    UwId    role;
+    bool    from_template;
+    int     tpl_sig;           /* signature of the template's original content: differs => edited by the user */
 } UwLayer;
 
 /* UW_BG_VIDEO_BLUR = "视频模糊延伸": side walls show the main video blurred & cover-fitted; the centre side
@@ -184,10 +231,28 @@ typedef struct UwWallBg {
     bool     blur_mirror;      /* video blur: mirror so the inner edge meets the centre picture */
 } UwWallBg;
 
+/* How a region reacts to templates: follow (switching templates restyles it, keeping the user's content),
+   custom (its current look is the user's own - templates leave it alone), locked (no templates, no edits). */
+typedef enum UwRegionMode { UW_REGION_FOLLOW, UW_REGION_CUSTOM, UW_REGION_LOCKED, UW_REGION_MODE_COUNT } UwRegionMode;
+
+typedef struct UwRoleContent {
+    UwId  role;
+    char *text;                /* text layers  */
+    UwId  asset;               /* image / video layers */
+} UwRoleContent;
+
 typedef struct UwWall {
     UwWallBg bg;
     UwLayer *layers;           /* vec, bottom -> top */
+    UwRegionMode mode;
+    char     tpl_name[64];     /* template this region follows ("" = none) */
+    UwRoleContent *content;    /* vec: the user's own content per role (kept across templates) */
 } UwWall;
+
+/* text / asset of a layer as one number (template signature) */
+int  project_layer_content_sig(const UwLayer *l);
+UwRoleContent *project_role_content(UwWall *w, const char *role);    /* NULL if none */
+void project_role_content_set(UwWall *w, const char *role, const char *text, const char *asset);
 
 typedef enum UwWallLink { UW_LINK_NONE, UW_LINK_COPY, UW_LINK_MIRROR } UwWallLink;
 
@@ -201,7 +266,11 @@ typedef struct UwProject {
     UwClip  *clips;            /* vec - center playlist */
     UwFill   fill;             /* default center fill   */
     UwWall   walls[UW_REGION_COUNT];
-    int      bar_width;        /* centre side areas (px); 0 = auto = space beside a 16:9 picture */
+    int      bar_width;        /* centre side areas (px); 0 = auto = the space beside the video frame */
+    f32      vframe[4];        /* video frame on the centre wall (fractions); w <= 0 => automatic */
+    int      bars_follow;      /* centre side areas follow: 0 the video frame, 1 the clip that is playing */
+    UwTrack     *tracks;       /* vec: V2.., A2.. (V1 = clips, A1 = their sound) */
+    UwTrackClip *tclips;       /* vec */
     UwWallLink wall_link;      /* right wall follows left */
     bool  loop;
     UwId  bgm_asset;
@@ -221,6 +290,29 @@ void       project_new_id(UwProject *p, const char *prefix, UwId out);
 UwAsset   *project_find_asset(const UwProject *p, const char *id);
 UwClip    *project_find_clip(const UwProject *p, const char *id, int *index);
 UwLayer   *project_find_layer(const UwProject *p, const char *id, UwWallId *wall, int *index);
+UwTrack   *project_find_track(const UwProject *p, const char *id, int *index);
+UwTrackClip *project_find_tclip(const UwProject *p, const char *id, int *index);
+int        project_track_number(const UwProject *p, const UwTrack *t);   /* 2, 3, ... within its kind */
+const char *project_track_label(const UwProject *p, const UwTrack *t);   /* "V2" / "A3" or its name */
+f64        project_tclip_duration(const UwProject *p, const UwTrackClip *c);
+void       project_defaults_tclip(UwTrackClip *c);
+
+/* ---- video frame -------------------------------------------------------------------------------------------
+   The frame is where the centre video sits (canvas px). Automatic: the first clip's aspect, as large as the centre
+   wall allows (or between fixed-width side areas). Clips are fitted into it unless they have an own frame. The
+   centre side areas fill the space left and right of it. */
+UwRect     project_video_frame(const UwProject *p);
+bool       project_video_frame_manual(const UwProject *p);
+f32        project_primary_aspect(const UwProject *p);                 /* first clip w/h, 16:9 without clips */
+UwRect     project_frac_rect(const UwProject *p, const f32 fr[4]);     /* centre-wall fractions -> canvas px */
+void       project_rect_frac(const UwProject *p, UwRect r, f32 out[4]);
+UwRect     project_fit_rect(UwRect box, UwFit fit, int fw, int fh, f32 canvas_h);   /* picture of fw x fh in box */
+UwRect     project_clip_rect(const UwProject *p, const UwClip *c, int fw, int fh);  /* where a V1 clip is drawn */
+UwRect     project_tclip_box(const UwProject *p, const UwTrackClip *c);             /* an overlay clip's frame: its own rectangle or the video frame */
+UwRect     project_tclip_rect(const UwProject *p, const UwTrackClip *c, int fw, int fh);   /* where the overlay picture is drawn */
+/* bars_follow = 1: while composing, the side areas follow this video rect (NULL = back to the frame). */
+void       project_set_bar_override(const UwRect *video);
+UwRect     project_wall_rect_design(const UwProject *p, UwWallId w);  /* ignores the override */
 
 /* Region rectangles in canvas pixels (walls and the centre side areas). */
 UwRect     project_wall_rect(const UwProject *p, UwWallId w);

@@ -55,7 +55,7 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <h2>第 2 步：套用模板</h2>
 <ol>
 <li>点击左侧「<strong>预设</strong>」页 → 「<strong>模板</strong>」，或点击左下角的 <strong>模板库</strong>。</li>
-<li>在模板库里挑一个喜欢的风格（企业蓝、未来科技、红金庆典、水墨国风、奢华鎏金……共 14 套），点 <strong>套用</strong>。</li>
+<li>在模板库里挑一个喜欢的风格（企业蓝、未来科技、红金庆典、水墨国风、奢华鎏金……共 17 套），点 <strong>套用</strong>。</li>
 <li>模板会按你的场地尺寸自动调整，左右墙立刻出现背景、Logo、标题和动效。</li>
 </ol>
 <blockquote>
@@ -201,7 +201,7 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <ul>
 <li>播放 / 暂停（空格）、上一段 / 下一段、当前时间、循环、音量。</li>
 <li><strong>基础模式</strong>：时间轴显示播放列表的片段条。</li>
-<li><strong>专业模式</strong>：多轨时间轴，每个图层一条轨道，可以拖动两端设置出现时间。</li>
+<li><strong>专业模式</strong>：多轨时间轴：视频轨 V2.. / 主视频 V1 / 视频声音 A1 / 音轨 A2.. / 背景音乐 / 每个图层一条。可以拖动、裁剪、拆分片段，把素材从左侧面板拖上来，<code>Ctrl+滚轮</code> 缩放。详见 <a href="#ch-04-advanced">高级功能</a>。</li>
 </ul>
 <h2>AI 助手面板</h2>
 <p>点击工具栏的 🤖 打开，详见 <a href="#ch-05-ai-assistant">AI 助手</a>。</p>
@@ -256,7 +256,15 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 </tr>
 <tr>
 <td><code>Ctrl+D</code></td>
-<td>复制图层</td>
+<td>复制图层 / 轨道片段</td>
+</tr>
+<tr>
+<td><code>S</code></td>
+<td>在播放头处拆分选中的片段</td>
+</tr>
+<tr>
+<td><code>Ctrl+滚轮</code> / <code>Shift+滚轮</code></td>
+<td>时间轴缩放 / 左右滚动</td>
 </tr>
 <tr>
 <td><code>Ctrl+]</code> / <code>Ctrl+[</code></td>
@@ -332,7 +340,48 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 </tr>
 </tbody>
 </table>
-<p><strong>片段适配方式</strong>（选中片段后设置）：完整显示（默认，不裁切）/ 铺满裁切 / 拉伸 / 自定义缩放与偏移。</p>
+<h3>视频画面框：任意分辨率、任意比例</h3>
+<p>视频不一定是 16:9、1080P。中墙里有一个 <strong>视频画面框</strong>，所有片段都在这个框里播放：</p>
+<ul>
+<li><strong>自动（默认）</strong>：按第一段视频的宽高比放到最大。720P、4:3、21:9，甚至竖屏视频都会自动放大到墙高。例如 4:3 的 720P 视频放大后宽 1440 px，中墙两侧区域各 1200 px，不需要手动缩放。</li>
+<li><strong>手动调整</strong>：在全景画布上点一下中墙，画布上出现带 8 个控制点的虚线框；也可以在右侧「视频画面框」里输入数值。</li>
+<li>拖框内部：移动，靠近中线和边缘时会吸附。</li>
+<li>拖四个角：<strong>等比缩放</strong>（按住 <code>Shift</code> 自由缩放，按住 <code>Alt</code> 以中心为基准），靠近满高时会吸附。</li>
+<li>拖四条边：只改变宽或高，也就是改变比例和位置。</li>
+<li><strong>按钮</strong>：水平居中、垂直居中、<strong>铺满高度</strong>（把 720P 放大到 1080 的墙高）、铺满中墙、<strong>一键还原</strong>（回到自动）。</li>
+<li><strong>比例</strong>：跟随视频 / 16:9 / 4:3 / 21:9 / 1:1 / 9:16，旁边的开关用来锁定比例（改宽或高时另一边一起变化）。</li>
+<li><strong>中墙两侧区域</strong> 永远填满画面框以外的空间：画面框变大，它们变窄；画面框移动，它们一宽一窄。它们依然可以自定义成任意内容（见下一节）。</li>
+<li><strong>两侧区域跟随</strong>：「画面框」（宽度稳定，推荐）或「当前片段」（轮播比例不同的多个视频时，两侧区域随当前片段实时伸缩）。</li>
+</ul>
+<p><img alt="视频画面框" src="images/video-frame.png" /></p>
+<p><strong>片段适配方式</strong>（选中片段，「中墙画面」分组）：</p>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>完整</td>
+<td>完整显示，不裁切，多出来的部分由两侧填充补上（默认）</td>
+</tr>
+<tr>
+<td>铺满</td>
+<td>铺满画面框，超出的部分裁掉</td>
+</tr>
+<tr>
+<td>拉伸</td>
+<td>变形拉伸，刚好填满画面框</td>
+</tr>
+<tr>
+<td>原始像素</td>
+<td>按视频自己的像素 1:1 显示（居中），小视频不会被放大</td>
+</tr>
+</tbody>
+</table>
+<p>每一段视频还可以 <strong>单独设置位置与大小</strong>：打开「使用独立的位置与大小」，在画布上拖动它自己的虚线框，或输入数值；点「一键还原」回到共用的画面框。</p>
 <h2>4. 显示区域：左墙、右墙与中墙两侧区域</h2>
 <p>画布从左到右共有四个可以自定义显示内容的区域：</p>
 <p><strong>左墙 | 中墙左侧区域 | 视频 | 中墙右侧区域 | 右墙</strong></p>
@@ -478,7 +527,7 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <tbody>
 <tr>
 <td>模板</td>
-<td>14 套整体设计</td>
+<td>17 套整体设计</td>
 <td>点击套用；「模板库」里可按分类浏览大图</td>
 </tr>
 <tr>
@@ -488,17 +537,17 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 </tr>
 <tr>
 <td>特效</td>
-<td>25 种程序化动效预设</td>
+<td>45 种程序化动效预设（渐变流动、粒子、扫光、极光、点阵、星空穿梭、粒子连线、丝带、烟雾、光束、网格、水波、蜂巢、彩纸、数据流）</td>
 <td>点击设为背景，右键叠加为图层；之后可在属性里继续改颜色、速度</td>
 </tr>
 <tr>
 <td>动效</td>
-<td>16 种动画组合</td>
+<td>22 种动画组合</td>
 <td>先选中图层再点击</td>
 </tr>
 <tr>
 <td>艺术字</td>
-<td>24 种文字样式（鎏金、霓虹、毛笔书法、渐变、英文海报体……）</td>
+<td>30 种文字样式（鎏金、霓虹、毛笔书法、渐变、英文海报体……）</td>
 <td>选中文字时替换样式；未选中时新建艺术字</td>
 </tr>
 <tr>
@@ -508,6 +557,12 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 </tr>
 </tbody>
 </table>
+<p><strong>我的预设</strong>：自己调好的效果可以存进预设库，以后一键复用：</p>
+<ul>
+<li>选中文字图层，在「文字」分组底部点 <strong>存为艺术字样式…</strong>；选中任意图层，在「动画」分组底部点 <strong>存为动效组合…</strong>；动效图层（或背景是程序化动效的区域）在「动效」分组底部点 <strong>存为特效预设…</strong>。输入名字，点「保存到预设库」。</li>
+<li>保存后的预设带有 <strong>我的</strong> 标记，排在各分类的最前面。鼠标移到上面，标记会变成垃圾桶，点它（再确认一次）就可以删除；删除不会影响已经用在项目里的内容。</li>
+<li>整个设计也可以存成 <strong>模板</strong>（「预设 › 模板 › 把当前设计存为模板」），把当前区域画成一张背景图的做法见 AI 助手一章。</li>
+</ul>
 <h2>10. 模板</h2>
 <p><img alt="模板库" src="images/template-gallery.png" /></p>
 <ul>
@@ -519,7 +574,8 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <h2>11. 播放列表</h2>
 <ul>
 <li>左侧「播放列表」页：拖入视频自动追加；用上移 / 下移调整顺序；点击 × 移除（素材保留）。</li>
-<li>选中片段：设置适配方式、两侧填充（可单独设置）、音量、静音、<strong>转场</strong>（硬切 / 交叉淡化 / 黑场过渡及时长）。</li>
+<li>选中片段：设置适配方式与位置大小、两侧填充（可单独设置）、音量、静音、<strong>转场</strong>（硬切 / 交叉淡化 / 黑场过渡及时长）。</li>
+<li>专业模式下还可以直接在时间轴上拖动片段换顺序、拖两端裁剪、按 <code>S</code> 在播放头处拆分，并添加叠加视频轨和音轨，见 <a href="#ch-04-advanced">高级功能 › 多轨时间轴</a>。</li>
 <li>「画布与项目 › 播放」：循环播放、总音量。</li>
 </ul>
 <h2>12. 保存与打开</h2>
@@ -531,14 +587,68 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 </ul></section>
 <section id="ch-04-advanced"><h1>高级功能</h1>
 <p>点击工具栏的 <strong>专业</strong> 切换到专业模式，界面会显示多轨时间轴、关键帧、混合模式、出场动画、画布尺寸等高级设置。</p>
-<h2>1. 时间轴编排</h2>
-<p>专业模式下，底部时间轴为每个图层显示一条轨道：</p>
+<h2>1. 多轨时间轴（像 Pr 一样）</h2>
+<p>专业模式下，底部是一条多轨时间轴，自上而下是：</p>
+<table>
+<thead>
+<tr>
+<th>行</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V3、V2…</td>
+<td><strong>视频轨</strong>：叠加在中墙视频上的画面，用来做画中画、角标、叠加素材。编号大的在上层</td>
+</tr>
+<tr>
+<td>V1</td>
+<td><strong>主视频</strong>，也就是播放列表。多个片段首尾相接，片段之间可以设置转场</td>
+</tr>
+<tr>
+<td>A1</td>
+<td>主视频自带的声音。点片段左侧的小喇叭可以单独静音，音量在属性面板里调</td>
+</tr>
+<tr>
+<td>A2、A3…</td>
+<td><strong>音轨</strong>：配音、音效、音乐，想放几条放几条</td>
+</tr>
+<tr>
+<td>背景音乐</td>
+<td>循环播放的背景音乐（在「画布与项目」里设置）</td>
+</tr>
+<tr>
+<td>图层条</td>
+<td>每个图层一条，显示它出现的时间段</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="多轨时间轴" src="images/timeline-tracks.png" /></p>
+<p><strong>添加素材</strong></p>
+<ul>
+<li>把左侧素材面板里的素材 <strong>拖到时间轴</strong>：落在某条视频轨 / 音轨上就放进那一条；落在 V1 上插入播放列表；拖到最下面的空白条会自动新建一条轨道。</li>
+<li>右键素材：「叠加到视频轨」「放到音轨」（放在播放头处）；带声音的视频还可以「只取声音放到音轨」。</li>
+<li>点时间轴左上角的「+ 添加轨道」新建视频轨或音轨。</li>
+</ul>
+<p><strong>编辑片段</strong></p>
+<ul>
+<li>单击选中（右侧显示它的属性）。拖动片段改变开始时间，会吸附到播放头和其他片段的边缘（按住 <code>Shift</code> 关闭吸附）；上下拖动可以换到同类型的另一条轨道。</li>
+<li>拖片段 <strong>两端</strong> 裁剪入点 / 出点。V1 的片段裁剪后，后面的片段会自动靠拢。</li>
+<li>V1 的片段按住拖动可以换顺序，时间轴上会显示插入位置。</li>
+<li><code>S</code> 在播放头处把选中的片段拆成两段；<code>Ctrl+D</code> 复制；<code>Delete</code> 删除。右键菜单里有同样的操作；双击片段把播放头移到它的开头。</li>
+<li>轨道头上的按钮：隐藏画面、静音、锁定（锁定后不能移动和修改里面的片段）、删除轨道；右键轨道头可以给轨道改名。</li>
+<li><code>Ctrl+滚轮</code> 缩放时间轴，<code>Shift+滚轮</code> 左右滚动，轨道多了直接滚轮上下滚动；播放控制栏右侧有放大 / 缩小 / 适应窗口按钮。</li>
+</ul>
+<p><strong>轨道片段的属性</strong>（选中后在右侧）：开始、时长、入点、出点；画面（适配方式、独立位置与大小、不透明度、混合模式）；音量、静音、淡入淡出；所在轨道。在画布上选中叠加片段时会出现虚线框，直接拖动就是画中画的位置和大小。</p>
+<p>视频轨上视频自带的声音和音轨会一起混音，<strong>导出视频时同样包含</strong>。基础模式只显示 V1 的片段条，有附加轨道时会提示。</p>
+<h3>图层的时间范围</h3>
+<p>每个图层在时间轴上也有一条：</p>
 <ul>
 <li>浅色长条表示「全程显示」；拖动长条两端，可以把图层设置为只在某段时间出现。</li>
 <li>图层属性的「出现时间」分组里可以精确输入开始 / 结束时间。</li>
 <li><strong>锚定到片段</strong>：把图层锚定到播放列表里的某个片段后，它的时间相对该片段开始计算。调整播放列表顺序时，图层会跟着片段走，适合「播放 A 片时左墙显示 A 的标题」这类需求。</li>
 </ul>
-<p>三种播放组织方式其实是同一条时间轴：只有一个片段就是单视频循环；多个片段就是播放列表；再给图层设置时间范围或锚定，就是完整的时间轴编排。播放、拖动进度条和导出得到的画面完全一致。</p>
+<p>三种播放组织方式其实是同一条时间轴：只有一个片段就是单视频循环；多个片段就是播放列表；再叠加视频轨、音轨，给图层设置时间范围或锚定，就是完整的时间轴编排。播放、拖动进度条和导出得到的画面完全一致。</p>
 <h2>2. 关键帧动画</h2>
 <p>在图层属性的「<strong>关键帧</strong>」分组中（专业模式）：</p>
 <ol>
@@ -601,12 +711,14 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <p>转场时长 0.1~5 秒。下一个片段会提前预加载，所以切换时不会卡顿。</p>
 <h2>7. 中墙叠加层</h2>
 <p>「中墙叠加」分组里的图层绘制在中墙视频的上面，可以用来加台标、字幕条、角标等。它们位于整个中墙（包括两侧区域）的最上层。</p>
+<p>如果要叠加的是 <strong>视频或图片</strong>（画中画、动态角标），用时间轴上的视频轨更方便：可以裁剪、淡入淡出、设置混合模式。</p>
 <h2>8. 背景音乐</h2>
 <p>在「画布与项目 › 播放 › 背景音乐」里选择一个音频素材（先导入 MP3、WAV、M4A 等），它会在整条时间轴循环播放，与视频原声混合；「音乐音量」单独调节。</p>
 <h2>9. 片段裁剪与画面调整（专业模式）</h2>
 <ul>
 <li><strong>裁剪</strong>：设置片段的入点、出点，只播放视频中的一段。</li>
-<li><strong>适配方式 › 自定义</strong>：缩放（相对完整显示的倍数）和水平 / 垂直偏移，可以把视频放大、偏移构图。</li>
+<li><strong>适配方式</strong>：完整 / 铺满 / 拉伸 / 原始像素；或打开「使用独立的位置与大小」，在画布上直接拖动这一段的位置和大小。</li>
+<li><strong>时间轴</strong>：也可以直接在时间轴上拖两端裁剪、按 <code>S</code> 拆分。</li>
 <li><strong>两侧填充 › 单独设置</strong>：为某个片段设置与默认不同的填充方式和参数。</li>
 </ul>
 <h2>10. 导出视频</h2>
@@ -678,7 +790,13 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <li>「预设 › 模板 › 存为模板」或「模板库 › 保存当前为模板」，填写名称、分类和说明。</li>
 <li>模板保存为 <code>.uwtpl</code> 文件，图片打包在文件内。在「模板库 › 我的模板文件夹」可以备份，或分享给同事后用「导入…」导入。</li>
 </ol>
-<p>套用模板时，内容会按当前场地尺寸自动缩放和定位，所以同一个模板在不同尺寸的场地都能使用。</p></section>
+<p>套用模板时，内容会按当前场地尺寸自动缩放和定位，所以同一个模板在不同尺寸的场地都能使用。</p>
+<h2>14. 视频循环，墙面动效不间断</h2>
+<p>视频（或播放列表）循环播放时，左右墙和中墙两侧区域的 <strong>程序化动效</strong>（极光、粒子、星空……）与 <strong>循环动画</strong>（漂浮、呼吸、脉动、扫光、滚动字幕）使用一条独立于视频的连续时间：视频从头开始的那一刻，它们 <strong>不会重置，也不会跳变</strong>，可以一直连续运行很多天。</p>
+<ul>
+<li>图层的 <strong>入场动画</strong> 仍然跟随时间轴：设置为「全程显示」的图层只在第一圈播放入场动画，之后的循环不会重复；有出现时间的图层每一圈都会按时间出现。</li>
+<li>左右墙背景用「循环视频」时，它自己循环，不受主视频长度影响。</li>
+</ul></section>
 <section id="ch-05-ai-assistant"><h1>AI 助手</h1>
 <p>AI 助手可以听懂你的需求，<strong>直接操作软件</strong>完成设计：套用模板、改文字、调配色、加动画、设置中墙两侧区域、整理播放列表、检查排版、导出视频、设置展厅自启和定时计划……它不模拟鼠标，而是调用软件内部 90 多个专用接口，所以又快又准。</p>
 <p><img alt="AI 助手" src="images/ai-panel.png" /></p>
@@ -695,6 +813,12 @@ img { max-width:100%; border-radius:10px; border:1px solid var(--border); margin
 <li><strong>代理</strong>：公司网络需要代理时，填写 <code>127.0.0.1:7890</code> 这样的地址；留空则使用系统代理。</li>
 <li><strong>安全</strong>：API Key 使用 Windows 数据保护（DPAPI）加密保存在本机，只有当前 Windows 用户能解密，不会写入项目文件，也不会出现在日志里。</li>
 <li>展示机系统证书较旧时，软件会自动使用内置的根证书完成 HTTPS 校验。</li>
+</ul>
+<h3>AI 能帮你做什么（和视频有关的）</h3>
+<ul>
+<li><strong>调整视频位置与大小</strong>：「把视频放大到铺满墙高并居中」「把画面改成 4:3」，AI 会设置视频画面框，两侧区域自动跟着变；也可以指定某一段视频的位置与大小。</li>
+<li><strong>多轨剪辑</strong>：「在 10 秒处叠加这段素材做画中画，放在右下角」「给视频配一段背景解说，音量 60%，淡入淡出」「把第一个片段在 5 秒处切开」。AI 会新建视频轨 / 音轨，放置、裁剪、拆分片段，调整音量和淡入淡出。</li>
+<li>需要的素材你还没导入时，AI 会请你选择文件。</li>
 </ul>
 <h2>2. 对话</h2>
 <ul>
@@ -1052,7 +1176,7 @@ build\release\bin\uwtests.exe                                       单元测试
 </table>
 <p>素材库和模板由脚本生成（输出已提交到 <code>assets/</code>，一般不需要重新生成）：</p>
 <pre><code>python scripts/gen_library.py      背景图片、装饰元素、特效/动效/艺术字预设（需要 numpy、Pillow）
-python scripts/gen_templates.py    14 套内置模板
+python scripts/gen_templates.py    17 套内置模板
 python scripts/build_docs.py       docs/*.md → docs/index.html
 </code></pre>
 <h2>2. 架构</h2>
@@ -1077,7 +1201,10 @@ python scripts/build_docs.py       docs/*.md → docs/index.html
 <ul>
 <li><strong>一套 Command API 四处共用</strong>：编辑器、AI 工具调用、局域网遥控、脚本 (<code>--exec</code>) 调用的是同一批命令；每次修改进入撤销系统（基于项目 JSON 快照）。</li>
 <li><strong>显示区域</strong>：<code>UwWallId</code> 中 0–2 是三面墙，3–4 是中墙两侧区域（<code>UW_ZONE_BAR_LEFT/RIGHT</code>）。每个区域有背景（含 <code>video_blur</code>「视频模糊延伸」）和图层栈。</li>
-<li><strong>时间轴纯函数</strong>：所有动画只取决于时间轴时间，因此播放、拖动和导出的画面一致。</li>
+<li><strong>时间轴纯函数</strong>：入场动画等只取决于时间轴时间，因此播放、拖动和导出的画面一致。</li>
+<li><strong>自由时钟</strong>：墙面程序化动效和循环动画使用 <code>ComposeFrame.t_free</code>（播放器的绝对时间，不随视频循环回绕）；着色器用的时间每 3600 秒换算一次并做 1.5 秒交叉淡化。因此视频循环时墙面动效没有接缝。入场动画仍按时间轴时间和圈数 (<code>iteration</code>) 计算。</li>
+<li><strong>视频画面框与多轨</strong>：中墙视频的位置大小由 <code>project_video_frame()</code> 决定（自动 = 第一段视频的比例放到最大，手动 = <code>vframe</code>），两侧区域是画面框左右的剩余空间；<code>project_clip_rect()</code> / <code>project_tclip_rect()</code> 在画面框或片段自己的矩形里按适配方式摆放画面。V1 是播放列表，V2.. 视频轨与 A2.. 音轨是 <code>UwTrack</code> + <code>UwTrackClip</code>，由 <code>playback.c</code> 的 <code>TrackPlayer</code> 池解码，叠加视频在合成器里画在两侧区域背景之后、图层之前，声音在 <code>audio_render</code> 混音（导出走 <code>playback_manual_mix</code>）。</li>
+<li><strong>时间轴界面</strong>（<code>app/editor_timeline.c</code>）：整条时间轴是一个自绘元素；片段的移动和裁剪只在拖动结束时写入项目，拖动过程用预览数据绘制，避免播放器反复重开解码器。</li>
 </ul>
 <h2>3. 命令行</h2>
 <pre><code>UltraWall.exe                                  打开编辑器（新项目）
@@ -1095,6 +1222,45 @@ UltraWallCli.exe --editor-shot 项目 --size 1920x1080 --sel N --out ui.png
 UltraWallCli.exe --sysinfo / --bench 项目
 </code></pre>
 <p>环境变量：<code>UW_SETTINGS_DIR</code> 指定设置目录（测试隔离）；<code>UW_AI_KEY</code> 临时提供 AI Key（不保存）。</p>
+<p>调试与测试用的环境变量：</p>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UW_DEBUG_OVERLAY=1</code></td>
+<td>启动时打开调试面板（也可按 <code>F12</code>）：界面帧率、GPU 合成耗时、各路视频的解码 / 显示帧率</td>
+</tr>
+<tr>
+<td><code>UW_AUTOPLAY=1</code></td>
+<td>编辑器启动后自动播放</td>
+</tr>
+<tr>
+<td><code>UW_MAX_FPS</code></td>
+<td>界面帧率上限（默认 60）</td>
+</tr>
+<tr>
+<td><code>UW_SHOT_EVENTS</code></td>
+<td><code>--editor-shot</code> 时向界面注入输入事件，用来在无头环境下测试真实控件：<code>m x,y</code> 移动、<code>d</code> / <code>u</code> 按下 / 抬起、<code>D</code> 双击、<code>r</code> 右键、<code>w n</code> 滚轮、<code>k 键</code> 按键、<code>M 位</code> 修饰键（1 Shift 2 Ctrl 4 Alt）、<code>f n</code> 多渲染几帧、<code>s 路径</code> 保存当前截图，用 <code>;</code> 分隔</td>
+</tr>
+<tr>
+<td><code>UW_SHOT_LAYER=墙:序号</code></td>
+<td><code>--editor-shot</code> 时选中指定图层</td>
+</tr>
+<tr>
+<td><code>UW_SHOT_SCROLL=像素</code></td>
+<td><code>--editor-shot</code> 时滚动左侧列表和属性面板</td>
+</tr>
+<tr>
+<td><code>UW_RENDER_TFREE</code> / <code>UW_RENDER_ITER</code></td>
+<td><code>--render-frame</code> 时指定自由时钟和循环圈数，用来检查循环接缝（见 <code>tests/loop_seam.py</code>）</td>
+</tr>
+</tbody>
+</table>
 <p>脚本格式（<code>--exec</code>）：</p>
 <pre><code class="language-json">[
   { &quot;cmd&quot;: &quot;set_wall_split&quot;, &quot;args&quot;: { &quot;preset&quot;: &quot;1:2:1&quot; } },
@@ -1102,7 +1268,8 @@ UltraWallCli.exe --sysinfo / --bench 项目
   { &quot;cmd&quot;: &quot;update_layer&quot;, &quot;args&quot;: { &quot;id&quot;: &quot;nope&quot; }, &quot;expect_fail&quot;: true }
 ]
 </code></pre>
-<p>测试脚本位于 <code>tests/scripts/</code>（<code>api_basic</code>、<code>api_zones</code>、<code>api_library</code>、<code>api_text</code>）。</p>
+<p>测试脚本位于 <code>tests/scripts/</code>（<code>api_basic</code>、<code>api_zones</code>、<code>api_library</code>、<code>api_text</code>、<code>api_presets</code>、<code>api_template_roles</code>、<code>api_ui</code>、<code>api_tracks</code>）。<code>api_tracks</code> 需要 <code>testdata/clipA_1080p_h264.mp4 testdata/clipD_720p_4x3.mp4 testdata/tone_660.m4a</code> 作为输入。</p>
+<p>单元测试 <code>uwtests.exe</code>（84 项）覆盖 JSON 往返、反射补丁、时间轴、视频画面框几何、轨道数据、版本迁移、<code>.uwv</code> 包和 AI 会话。<code>python tests/loop_seam.py</code> 渲染循环点前后的两帧，检查墙面动效没有跳变。</p>
 <h2>4. 文件格式</h2>
 <h3><code>.uwv</code> 项目包</h3>
 <pre><code>Header (64 B, &quot;UWV1&quot;)
@@ -1117,7 +1284,7 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <li>播放时通过自定义 AVIOContext 直接读取包内偏移，无需解包。</li>
 </ul>
 <h3>项目 JSON（Manifest）</h3>
-<p>主要字段：<code>canvas</code>（width、height、split、safe_margin、bar_width）、<code>assets</code>、<code>clips</code>、<code>fill</code>、<code>walls</code>（left / center / right / bar_left / bar_right，每个含 <code>bg</code> 与 <code>layers</code>）、<code>wall_link</code>、<code>loop</code>、<code>bgm</code>。字段说明可用命令 <code>get_property_schema</code> 查询（layer / text / clip / fill / wall_background）。</p>
+<p>主要字段：<code>canvas</code>（width、height、split、safe_margin、bar_width、video_frame、bars_follow）、<code>assets</code>、<code>clips</code>（含 <code>own_frame</code> / <code>frame</code>）、<code>tracks</code> 与 <code>track_clips</code>（V2.. / A2..）、<code>fill</code>、<code>walls</code>（left / center / right / bar_left / bar_right，每个含 <code>bg</code>、<code>layers</code>、<code>mode</code>、<code>template</code>、<code>content</code>）、<code>wall_link</code>、<code>loop</code>、<code>bgm</code>。字段说明可用命令 <code>get_property_schema</code> 查询（layer / text / clip / track_clip / track / fill / wall_background）。</p>
 <h3><code>.uwtpl</code> 模板</h3>
 <pre><code class="language-json">{
   &quot;format&quot;: &quot;UltraWall template&quot;, &quot;version&quot;: 1,
@@ -1172,8 +1339,8 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;center&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]}}}
 </code></pre>
 <h3><code>get_layer</code> · 只读</h3>
-<p>获取单个图层的全部属性 (完整 JSON)。</p>
-<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;id&quot;]}
+<p>获取单个图层的全部属性 (完整 JSON)。用 id，或用 wall + role 指定模板中的位置 (例如 wall=left, role=title)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;role&quot;:{&quot;type&quot;:&quot;string&quot;}}}
 </code></pre>
 <h3><code>get_wall</code> · 只读</h3>
 <p>获取某面墙的背景设置与矩形区域。</p>
@@ -1182,8 +1349,8 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <h3><code>get_center_fill</code> · 只读</h3>
 <p>获取中墙默认的黑边填充参数 (模糊延伸等)。</p>
 <h3><code>get_property_schema</code> · 只读</h3>
-<p>获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background)，用于 update_layer 等命令的 patch。</p>
-<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;kind&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;layer&quot;,&quot;text&quot;,&quot;clip&quot;,&quot;fill&quot;,&quot;wall_background&quot;]}},&quot;required&quot;:[&quot;kind&quot;]}
+<p>获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background / track_clip / track)，用于 update_layer 等命令的 patch。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;kind&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;layer&quot;,&quot;text&quot;,&quot;clip&quot;,&quot;fill&quot;,&quot;wall_background&quot;,&quot;track_clip&quot;,&quot;track&quot;]}},&quot;required&quot;:[&quot;kind&quot;]}
 </code></pre>
 <h3><code>get_catalog</code> · 只读</h3>
 <p>获取可用的动效、入场动画、循环动画、模板与内置字体列表。</p>
@@ -1252,11 +1419,11 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 </code></pre>
 <h3><code>add_effect_layer</code></h3>
 <p>添加程序化动效图层 (默认铺满整面墙，叠加在背景上)。</p>
-<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;center&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;effect&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;flow_gradient&quot;,&quot;particles&quot;,&quot;light_sweep&quot;,&quot;aurora&quot;,&quot;dot_grid&quot;]},&quot;properties&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;wall&quot;,&quot;effect&quot;]}
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;center&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;effect&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;flow_gradient&quot;,&quot;particles&quot;,&quot;light_sweep&quot;,&quot;aurora&quot;,&quot;dot_grid&quot;,&quot;starfield&quot;,&quot;plexus&quot;,&quot;waves&quot;,&quot;smoke&quot;,&quot;rays&quot;,&quot;grid&quot;,&quot;ripple&quot;,&quot;hexgrid&quot;,&quot;confetti&quot;,&quot;datastream&quot;]},&quot;properties&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;wall&quot;,&quot;effect&quot;]}
 </code></pre>
 <h3><code>update_layer</code></h3>
-<p>修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {"x":960,"y":400,"opacity":0.9}、{"text.text":"新标题","text.size":140,"text.color":"#FFD27A"}、{"scale":1.2,"rotation":-5}。全部字段见 get_property_schema(kind=layer)。</p>
-<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;patch&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;id&quot;,&quot;patch&quot;]}
+<p>修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {"x":960,"y":400,"opacity":0.9}、{"text.text":"新标题","text.size":140,"text.color":"#FFD27A"}、{"scale":1.2,"rotation":-5}。全部字段见 get_property_schema(kind=layer)。图层用 id 指定，或用 wall + role 指定模板中的位置 (title 标题 / subtitle 副标题 / english / logo / statN …)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;role&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;patch&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;patch&quot;]}
 </code></pre>
 <h3><code>delete_layer</code></h3>
 <p>删除图层 (可撤销)。</p>
@@ -1405,6 +1572,11 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <p>设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，或 custom 显示自定义背景与图层；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。</p>
 <pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;zone&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;mode&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;video_blur&quot;,&quot;custom&quot;]},&quot;blur_mirror&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;bar_width&quot;:{&quot;type&quot;:&quot;integer&quot;}},&quot;required&quot;:[&quot;zone&quot;]}
 </code></pre>
+<h2>墙面</h2>
+<h3><code>set_region_mode</code></h3>
+<p>设置区域对模板的跟随方式：follow 跟随模板 (换模板时换外观，用户改过的文字/图片按角色保留，用户自己加的图层保留) / custom 自定义 (以当前外观为准，换模板不改动它) / locked 锁定 (换模板和编辑都不改变它)。forget_user_content=true 清除为该区域保留的用户内容。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;region&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;center&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;mode&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;follow&quot;,&quot;custom&quot;,&quot;locked&quot;]},&quot;forget_user_content&quot;:{&quot;type&quot;:&quot;boolean&quot;}},&quot;required&quot;:[&quot;region&quot;,&quot;mode&quot;]}
+</code></pre>
 <h2>预设库</h2>
 <h3><code>list_library</code> · 只读</h3>
 <p>列出预设库内容：templates 模板 / backgrounds 背景图片 / effects 程序化特效 / motions 动画组合 / textstyles 艺术字样式 / decor 装饰元素 (光晕、科技角框、分隔线、印章等)。返回 id、名称、分类。</p>
@@ -1415,8 +1587,8 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;backgrounds&quot;,&quot;effects&quot;,&quot;motions&quot;,&quot;textstyles&quot;,&quot;decor&quot;]},&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;target&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;center&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;layer_id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;as_layer&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;text&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;category&quot;,&quot;id&quot;]}
 </code></pre>
 <h3><code>apply_template</code></h3>
-<p>套用模板 (替换左右墙、中墙两侧区域等模板涉及区域的背景与图层，可撤销)。name 为模板名称或 id (list_library category=templates)。模板会按当前场地尺寸自动适配。</p>
-<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;name&quot;]}
+<p>套用模板 (替换模板涉及区域的背景与图层，可撤销)。name 为模板名称或 id (list_library category=templates)。regions 可只套用部分区域，例如 ["left"] 只换左墙 (此时不改变左右墙联动和中墙填充)。模板会按当前场地尺寸自动适配。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;regions&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;,&quot;center&quot;]}}},&quot;required&quot;:[&quot;name&quot;]}
 </code></pre>
 <h3><code>save_template</code></h3>
 <p>把当前设计保存为用户模板 (图片会打包进模板文件)。</p>
@@ -1436,4 +1608,114 @@ Footer（64 B，&quot;UWVEND01&quot; + TOC 偏移）
 <h3><code>set_default_venue</code> · ⚠ 需确认</h3>
 <p>设置新建项目默认使用的场地配置。</p>
 <pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;name&quot;]}
+</code></pre>
+<h2>预设库</h2>
+<h3><code>create_effect_preset</code></h3>
+<p>新建或修改 (传 id) 用户特效预设：effect 动效类型 (flow_gradient 流动渐变 / particles 粒子光斑 / light_sweep 光带扫光 / aurora 极光 / dot_grid 点阵 / starfield 星空穿梭 / plexus 粒子连线 / waves 流光丝带 / smoke 烟雾云海 / rays 光束圣光 / grid 科技网格 / ripple 水波涟漪 / hexgrid 六边形脉冲 / confetti 彩纸花瓣 / datastream 数据流)，fx [速度,密度,大小,强度] (0~3)，colors 4 色 (3 主色 + 底色)，blend 作为图层时的混合模式。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;effect&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;flow_gradient&quot;,&quot;particles&quot;,&quot;light_sweep&quot;,&quot;aurora&quot;,&quot;dot_grid&quot;,&quot;starfield&quot;,&quot;plexus&quot;,&quot;waves&quot;,&quot;smoke&quot;,&quot;rays&quot;,&quot;grid&quot;,&quot;ripple&quot;,&quot;hexgrid&quot;,&quot;confetti&quot;,&quot;datastream&quot;]},&quot;fx&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;description&quot;:&quot;[速度, 密度, 大小, 强度] 0~3&quot;},&quot;colors&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;description&quot;:&quot;4 个颜色：3 个主色 + 底色&quot;},&quot;blend&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;normal&quot;,&quot;add&quot;,&quot;screen&quot;,&quot;multiply&quot;]}},&quot;required&quot;:[&quot;name&quot;]}
+</code></pre>
+<h3><code>create_text_style</code></h3>
+<p>新建或修改 (传 id) 用户艺术字样式：font 字体 (Noto Sans SC / Inter / Ma Shan Zheng 毛笔 / Zhi Mang Xing 行书 / ZCOOL QingKe HuangYou 粗标题 / ZCOOL XiaoWei 典雅 / Orbitron / Bebas Neue / Cinzel / Playfair Display 或系统字体)、weight、size、color、color2 (渐变底色)、stroke + stroke_color (描边)、shadow + shadow_color (阴影/发光，偏移 0 即发光)、letter_spacing、italic、loop (shine 扫光 / pulse 脉动)、sample 预览文字。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;sample&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;font&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;weight&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;size&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;color&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;color2&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;gradient&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;stroke&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;stroke_color&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;shadow&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;shadow_color&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;shadow_dx&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;shadow_dy&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;letter_spacing&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;italic&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;loop&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;name&quot;]}
+</code></pre>
+<h3><code>create_motion_preset</code></h3>
+<p>新建或修改 (传 id) 用户动效组合：anim_in 入场 (fade slide_up slide_down slide_left slide_right zoom typewriter blur none)、in_dur、loop 循环 (float breathe pulse sway rotate marquee shine none)、loop_speed、loop_amount、anim_out 出场、out_dur。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;desc&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;anim_in&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;in_dur&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;loop&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;loop_speed&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;loop_amount&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;anim_out&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;out_dur&quot;:{&quot;type&quot;:&quot;number&quot;}},&quot;required&quot;:[&quot;name&quot;]}
+</code></pre>
+<h3><code>save_as_preset</code></h3>
+<p>把现有内容存为用户预设：kind=textstyle (文字图层的样式) / motion (图层的动画) / effect (动效图层，或用 wall 指定背景为动效的区域)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;kind&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;textstyle&quot;,&quot;motion&quot;,&quot;effect&quot;]},&quot;layer_id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;desc&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;kind&quot;,&quot;name&quot;]}
+</code></pre>
+<h3><code>get_preset</code> · 只读</h3>
+<p>查看某个预设的完整参数 (修改前先读取)。user=true 表示用户自己的预设，可以修改和删除。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;templates&quot;,&quot;backgrounds&quot;,&quot;effects&quot;,&quot;motions&quot;,&quot;textstyles&quot;,&quot;decor&quot;]},&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;category&quot;,&quot;id&quot;]}
+</code></pre>
+<h3><code>delete_preset</code> · ⚠ 需确认</h3>
+<p>删除用户自己的预设或模板 (内置内容不能删除)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;templates&quot;,&quot;backgrounds&quot;,&quot;effects&quot;,&quot;motions&quot;,&quot;textstyles&quot;]},&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;category&quot;,&quot;id&quot;]}
+</code></pre>
+<h3><code>bake_background</code></h3>
+<p>把某个区域当前的画面 (背景 + 图层，可用 include_layers=false 只取背景) 烘焙成一张静态背景图片，保存到预设库「背景」。可用 apply_to 立即设为若干区域的背景；remove_layers=true 时同时移除该区域原来的图层 (它们已经画进图片)。适合：用多个形状、渐变、文字、装饰、特效组合设计出静态背景。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;wall&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;include_layers&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;remove_layers&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;apply_to&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]}}},&quot;required&quot;:[&quot;wall&quot;,&quot;name&quot;]}
+</code></pre>
+<h3><code>generate_background</code></h3>
+<p>用程序化特效生成一张静态背景图片 (定格在 time 秒的画面)，保存到预设库「背景」，可用 apply_to 立即应用。例如 smoke 云雾、rays 光束、flow_gradient 渐变、waves 丝带、starfield 星空、hexgrid 蜂巢。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;effect&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;flow_gradient&quot;,&quot;particles&quot;,&quot;light_sweep&quot;,&quot;aurora&quot;,&quot;dot_grid&quot;,&quot;starfield&quot;,&quot;plexus&quot;,&quot;waves&quot;,&quot;smoke&quot;,&quot;rays&quot;,&quot;grid&quot;,&quot;ripple&quot;,&quot;hexgrid&quot;,&quot;confetti&quot;,&quot;datastream&quot;]},&quot;fx&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;description&quot;:&quot;[速度, 密度, 大小, 强度] 0~3&quot;},&quot;colors&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;description&quot;:&quot;4 个颜色：3 个主色 + 底色&quot;},&quot;time&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;width&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;height&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;apply_to&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;left&quot;,&quot;right&quot;,&quot;bar_left&quot;,&quot;bar_right&quot;]}}},&quot;required&quot;:[&quot;name&quot;,&quot;effect&quot;]}
+</code></pre>
+<h3><code>delete_template</code> · ⚠ 需确认</h3>
+<p>删除用户保存的模板 (内置模板不能删除)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;name&quot;]}
+</code></pre>
+<h2>界面</h2>
+<h3><code>get_ui_state</code> · 只读</h3>
+<p>读取用户此刻看到的界面：窗口与主题、左侧面板分页/预设分类、聚焦墙、打开的对话框（及表单内容）、选中的对象（图层完整属性）、右侧属性面板显示的分组（id/标题/是否展开）、播放状态、项目概况、导出进度。回答“这个怎么调”“我现在选的是什么”之类的问题前先调用。</p>
+<h3><code>ui_navigate</code> · 只读</h3>
+<p>带用户跳转到软件内的某个页面/对话框/对象（只改变界面显示，不修改项目）。target 为 uw:// 地址，例如 uw://settings/venue、uw://presets/effects、uw://select/layer/<ID>、uw://section/&lt;分组ID&gt;。也可以在回复里写 <a href="uw://...">按钮文字</a> 让用户自己点击跳转。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;target&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;uw:// 跳转地址&quot;}},&quot;required&quot;:[&quot;target&quot;]}
+</code></pre>
+<h3><code>ui_highlight</code> · 只读</h3>
+<p>在界面上闪烁标出某个按钮/面板几秒钟，引导用户去点（会先切换到能看到它的分页）。control 例如 save、export、inspector、preset:effects、section:&lt;分组ID&gt;、layer:&lt;图层ID&gt;。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;control&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;seconds&quot;:{&quot;type&quot;:&quot;number&quot;}},&quot;required&quot;:[&quot;control&quot;]}
+</code></pre>
+<h3><code>ui_section</code> · 只读</h3>
+<p>展开或收起右侧属性面板中的分组（id 见 get_ui_state 的 inspector.sections）。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;open&quot;:{&quot;type&quot;:&quot;boolean&quot;}},&quot;required&quot;:[&quot;id&quot;]}
+</code></pre>
+<h3><code>close_dialog</code> · 只读</h3>
+<p>关闭当前打开的对话框（设置、导出、模板库、保存模板）。</p>
+<h3><code>fill_dialog</code></h3>
+<p>替用户填写对话框表单：dialog=save_template，fields {name, category, description}。submit=false (默认) 只填好并打开对话框、标出“保存”按钮，由用户确认；submit=true 直接保存（仅在用户明确要求时）。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;dialog&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;save_template&quot;]},&quot;fields&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;category&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;description&quot;:{&quot;type&quot;:&quot;string&quot;}}},&quot;submit&quot;:{&quot;type&quot;:&quot;boolean&quot;}},&quot;required&quot;:[&quot;dialog&quot;,&quot;fields&quot;]}
+</code></pre>
+<h2>诊断</h2>
+<h3><code>get_debug_stats</code> · 只读</h3>
+<p>读取运行诊断数据：界面帧率/帧间隔/各阶段耗时、画布合成 CPU/GPU 耗时、每个视频的解码方式与解码/显示帧率、队列、播放时钟、CPU/内存/显存。用户反馈“卡顿”“掉帧”“视频不流畅”时先调用它定位原因。</p>
+<h3><code>set_debug_overlay</code> · 只读</h3>
+<p>显示/隐藏调试信息面板 (F12)；continuous=true 让界面持续刷新以测量最大帧率。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;show&quot;:{&quot;type&quot;:&quot;boolean&quot;},&quot;continuous&quot;:{&quot;type&quot;:&quot;boolean&quot;}}}
+</code></pre>
+<h2>中墙视频</h2>
+<h3><code>get_video_frame</code> · 只读</h3>
+<p>查看中墙视频画面框 (所有片段共用的位置与大小) 和中墙两侧区域的宽度。</p>
+<h3><code>set_video_frame</code></h3>
+<p>设置中墙视频画面框 (像素，相对中墙左上角)：x / y / w / h 任意组合；ratio = video (跟随视频比例) 或 W:H (16:9、4:3、21:9、1:1)；fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域跟随画面框) / clip (跟随当前片段)。中墙两侧区域会自动填满画面框外的空间；单个片段可用 update_clip 的 own_frame + frame 设置独立位置。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;x&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;y&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;w&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;h&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;ratio&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;fill&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;height&quot;,&quot;wall&quot;]},&quot;center&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;both&quot;,&quot;horizontal&quot;,&quot;vertical&quot;]},&quot;bars_follow&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;frame&quot;,&quot;clip&quot;]}}}
+</code></pre>
+<h3><code>reset_video_frame</code></h3>
+<p>一键还原中墙视频画面框为自动 (按第一段视频的比例放到最大)。</p>
+<h2>多轨</h2>
+<h3><code>list_tracks</code> · 只读</h3>
+<p>列出所有轨道和其中的片段：V1 = 主视频 (播放列表)，V2.. = 叠加在中墙上的视频轨，A2.. = 音轨。</p>
+<h3><code>add_track</code></h3>
+<p>新建轨道：kind=video (视频轨，画面叠加在中墙视频之上，可以做画中画) / audio (音轨，放音乐或解说)。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;kind&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;video&quot;,&quot;audio&quot;]},&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;kind&quot;]}
+</code></pre>
+<h3><code>update_track</code></h3>
+<p>修改轨道：patch 可含 name / hidden (隐藏视频轨) / muted / locked / volume。track 为轨道 ID 或 V2 / A2。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;patch&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;track&quot;,&quot;patch&quot;]}
+</code></pre>
+<h3><code>delete_track</code> · ⚠ 需确认</h3>
+<p>删除轨道及其中的全部片段。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;track&quot;]}
+</code></pre>
+<h3><code>add_track_clip</code></h3>
+<p>把素材放到轨道上：track (ID 或 V2 / A2) 或 kind (video / audio，用第一条该类轨道)；start 时间轴开始秒 (默认播放头)；in / out 素材入点出点；patch 可设 frame [x,y,w,h] (占中墙比例的画面位置，不设则用视频画面框)、fit、opacity、blend、volume、muted、fade_in、fade_out。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;kind&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;video&quot;,&quot;audio&quot;]},&quot;asset&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;start&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;in&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;out&quot;:{&quot;type&quot;:&quot;number&quot;},&quot;patch&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;asset&quot;]}
+</code></pre>
+<h3><code>update_track_clip</code></h3>
+<p>修改轨道片段 (移动 / 裁剪 / 换轨道 / 画面位置 / 音量 / 淡入淡出)：patch 字段 start、in、out、track、frame、fit、opacity、blend、volume、muted、fade_in、fade_out。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;index&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;patch&quot;:{&quot;type&quot;:&quot;object&quot;}},&quot;required&quot;:[&quot;patch&quot;]}
+</code></pre>
+<h3><code>split_track_clip</code></h3>
+<p>在 time (时间轴秒，默认播放头) 处把轨道片段拆成两段。片段用 id，或 track + index。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;index&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;time&quot;:{&quot;type&quot;:&quot;number&quot;}}}
+</code></pre>
+<h3><code>delete_track_clip</code></h3>
+<p>删除轨道片段（id，或 track + index）。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;track&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;index&quot;:{&quot;type&quot;:&quot;integer&quot;}}}
+</code></pre>
+<h2>播放列表</h2>
+<h3><code>split_clip</code></h3>
+<p>在 time (时间轴秒，默认播放头) 处把主视频 (V1 播放列表) 的片段拆成两段，两段首尾相接、中间硬切。片段用 id 或 index。</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;id&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;index&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;time&quot;:{&quot;type&quot;:&quot;number&quot;}}}
 </code></pre></section></main></body></html>

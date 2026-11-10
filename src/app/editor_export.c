@@ -253,7 +253,7 @@ static void options_view(void) {
     ui_paragraph("ex-info", ui_fmt("时长 %s · %lld 帧 · 预计文件约 %.0f MB。导出时可以继续编辑（导出的是开始时的项目状态）。%s",
                                    d, (long long)ceil(len * k_fps[X.fps_idx]), len * mbps / 8.0, note),
                  FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
-    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .padding = UI_PAD(0, 0, 6, 0) } }) {
+    ui_modal_footer(); {
         ui_spacer();
         if (ui_button("ex-cancel", NULL, "取消", UI_BTN_SECONDARY)) ui_modal_close();
         if (ui_button("ex-go", ICON_DOWNLOAD, "选择位置并导出", UI_BTN_PRIMARY)) {
@@ -287,7 +287,7 @@ static void progress_view(void) {
         char eta[32];
         fmt_dur(in.eta, eta, sizeof eta);
         ui_text(ui_fmt("%.1f%% · %s · 剩余约 %s", in.progress * 100, in.status, in.eta > 0 ? eta : "计算中"), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
-        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .padding = UI_PAD(0, 0, 6, 0) } }) {
+        ui_modal_footer(); {
             ui_spacer();
             if (ui_button("ex-hide", NULL, "后台导出", UI_BTN_SECONDARY)) ui_modal_close();
             if (ui_button("ex-stop", ICON_SQUARE, "取消导出", UI_BTN_DANGER)) editor_export_cancel();
@@ -300,7 +300,7 @@ static void progress_view(void) {
             fmt_dur(in.elapsed, t, sizeof t);
             ui_paragraph("ex-result", in.failed ? ui_fmt("导出失败：%s", in.error) : ui_fmt("导出完成，用时 %s。", t), FONT_REGULAR, UI_FS_SMALL, g_theme.text2, 1.4f);
         }
-        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .padding = UI_PAD(0, 0, 6, 0) } }) {
+        ui_modal_footer(); {
             ui_spacer();
             if (!in.failed && ui_button("ex-reveal", ICON_FOLDER_OPEN, "打开所在文件夹", UI_BTN_SECONDARY)) reveal(in.path);
             if (ui_button("ex-again", NULL, in.failed ? "返回设置" : "再导出一个", UI_BTN_SECONDARY)) { X.finished = false; X.path[0] = 0; }

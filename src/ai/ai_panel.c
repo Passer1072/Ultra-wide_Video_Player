@@ -4,6 +4,10 @@
 #include "../app/editor_ui.h"
 #include "../api/api.h"
 #include "../ui/ui.h"
+#include "../app/ui_nav.h"
+#include "ai_sessions.h"
+#include "../platform/window.h"
+#include <time.h>
 
 
 static char g_input[4096];
@@ -30,6 +34,237 @@ static void strip_inline(char *s) {
     *w = 0;
 }
 
+/* [label](url) -> label stays in the sentence; uw:// targets become buttons below the line (AI jump buttons).
+   Other URLs keep only their label: the assistant cannot send the user to arbitrary web pages. */
+typedef struct MdLink { char label[64]; char url[160]; } MdLink;
+
+static int extract_links(char *t, MdLink *out, int max, char *rest, size_t restn) {
+    int n = 0;
+    char *w = t;
+    size_t ro = 0;
+    for (char *p = t; *p;) {
+        char *close, *paren, *end;
+        if (*p == '[' && (close = strchr(p + 1, ']')) && close[1] == '(' && (end = strchr(close + 2, ')'))) {
+            paren = close + 2;
+            size_t ll = (size_t)(close - p - 1), ul = (size_t)(end - paren);
+            if (n < max && ul >= 5 && !strncmp(paren, "uw://", 5)) {
+                snprintf(out[n].label, sizeof out[n].label, "%.*s", (int)UW_MIN(ll, sizeof out[n].label - 1), p + 1);
+                snprintf(out[n].url, sizeof out[n].url, "%.*s", (int)UW_MIN(ul, sizeof out[n].url - 1), paren);
+                n++;
+            }
+            memmove(w, p + 1, ll);
+            w += ll;
+            p = end + 1;
+            continue;
+        }
+        if (!strncmp(p, "uw://", 5)) {   /* bare link: becomes a button, the URL itself is not shown */
+            char *e = p + 5;
+            while (*e && (u8)*e < 0x80 && *e != ' ' && *e != ')' && *e != ',' && *e != '\t') e++;
+            if (n < max) {
+                out[n].label[0] = 0;
+                snprintf(out[n].url, sizeof out[n].url, "%.*s", (int)UW_MIN((size_t)(e - p), sizeof out[n].url - 1), p);
+                n++;
+            }
+            p = e;
+            continue;
+        }
+        if (ro + 1 < restn) rest[ro++] = *p;
+        *w++ = *p++;
+    }
+    *w = 0;
+    rest[ro] = 0;
+    return n;
+}
+
+static bool only_decoration(const char *t) {
+    for (const u8 *p = (const u8 *)t; *p; p++)
+        if (*p > ' ' && !strchr("-*+:：，,。.、|·", *p) && *p < 0x80) return false;
+        else if (*p >= 0x80) {   /* any CJK / other text */
+            if (!strncmp((const char *)p, "：", 3) || !strncmp((const char *)p, "，", 3) || !strncmp((const char *)p, "。", 3) || !strncmp((const char *)p, "、", 3) || !strncmp((const char *)p, "·", 2)) {
+                p += (*p >= 0xE0 ? 2 : 1);
+                continue;
+            }
+            return false;
+        }
+    return true;
+}
+
+static void link_buttons(const char *id, MdLink *links, int n) {
+    for (int i = 0; i < n; i += 2) {
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+            for (int k = i; k < n && k < i + 2; k++) {
+                const char *label = links[k].label[0] ? links[k].label : ui_nav_describe(links[k].url);
+                if (ui_button_sized(ui_fmt("%s-a%d", id, k), ICON_ARROW_UP_RIGHT, label, UI_BTN_ACCENT_SOFT, 0, 28)) {
+                    char err[512];
+                    if (!ui_nav_open(links[k].url, err, sizeof err)) ui_toast(UI_TOAST_ERROR, "无法跳转：%s", err);
+                }
+                ui_tooltip_for(ui_id(ui_fmt("%s-a%d", id, k)), ui_nav_describe(links[k].url));
+            }
+        }
+    }
+}
+
+/* user bubbles: cited conversations / jump links become buttons under the text */
+static void paragraph_links(const char *id, const char *text, int style, f32 size, UwColor color) {
+    if (!strstr(text, "uw://")) { ui_paragraph(id, text, style, size, color, 1.5f); return; }
+    char *t = uw_strdup(text), rest[512];
+    MdLink links[6];
+    int n = extract_links(t, links, 6, rest, sizeof rest);
+    if (t[0] && !only_decoration(rest)) ui_paragraph(id, t, style, size, color, 1.5f);
+    link_buttons(id, links, n);
+    uw_free(t);
+}
+
+/* ---- conversations ("会话") ----------------------------------------------------------------------------------- */
+static bool g_sess_open;
+void ai_panel_show_sessions(bool on) { g_sess_open = on; }
+static char g_rename_id[24], g_rename_buf[64], g_del_id[24], g_drag_id[24];
+static f32  g_drag_y0;
+static bool g_dragging, g_just_dropped;   /* the release that ends a drag is not a click */
+
+static const char *when_text(i64 t) {
+    time_t a_t = (time_t)t, now = time(NULL);
+    struct tm a, b;
+    localtime_s(&a, &a_t);
+    localtime_s(&b, &now);
+    if (a.tm_year == b.tm_year && a.tm_yday == b.tm_yday) return ui_fmt("今天 %02d:%02d", a.tm_hour, a.tm_min);
+    if (a.tm_year == b.tm_year && a.tm_yday == b.tm_yday - 1) return ui_fmt("昨天 %02d:%02d", a.tm_hour, a.tm_min);
+    if (a.tm_year == b.tm_year) return ui_fmt("%d月%d日", a.tm_mon + 1, a.tm_mday);
+    return ui_fmt("%d-%02d-%02d", a.tm_year + 1900, a.tm_mon + 1, a.tm_mday);
+}
+
+static void session_bar(void) {
+    const AiSessionInfo *cur = ai_sessions_find(ai_sessions_current());
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(8, 8, 6, 6), .childGap = (uint16_t)ui_dp(4),
+                       .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } }, .border = { ui_col(g_theme.border), { 0, 0, 0, 1, 0 } } }) {
+        Clay_ElementId bid = CLAY_ID("ai-sess-bar");
+        UiState s = ui_interact(bid, true);
+        if (s.clicked) { g_sess_open = !g_sess_open; g_del_id[0] = 0; }
+        CLAY({ .id = bid, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(28)) }, .padding = UI_PAD(8, 6, 0, 0), .childGap = (uint16_t)ui_dp(6),
+                                      .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+               .backgroundColor = ui_col(g_sess_open ? g_theme.accent_soft : ui_alpha(g_theme.panel3, s.hover_t)), .cornerRadius = UI_RADIUS_ALL(7) }) {
+            ui_icon(ICON_MESSAGES_SQUARE, 13, g_theme.text2);
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } }, .clip = { .horizontal = true } }) {
+                ui_text(cur ? cur->title : "新对话", FONT_MEDIUM, UI_FS_LABEL, g_theme.text);
+            }
+            ui_icon(g_sess_open ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 13, g_theme.text3);
+        }
+        ui_tooltip_for(bid, "切换、重命名、复制、排序和删除会话");
+        if (ui_icon_button("ai-new", ICON_SQUARE_PEN, "新会话", false)) { ai_sessions_new(); g_sess_open = false; }
+    }
+}
+
+static void session_row(int i, const AiSessionInfo *s, int nrows) {
+    UW_UNUSED(nrows);
+    bool cur = !strcmp(s->id, ai_sessions_current());
+    bool renaming = !strcmp(g_rename_id, s->id);
+    Clay_ElementId rid = ui_idi("ai-sess", i), gid = ui_idi("ai-sess-grip", i);
+    UiState st = ui_interact(rid, true);
+    UiState gs = ui_interact(gid, true);
+    if (gs.pressed) { snprintf(g_drag_id, sizeof g_drag_id, "%s", s->id); g_drag_y0 = ui_mouse()->y; }
+    if (!strcmp(g_drag_id, s->id) && ui_mouse()->down[0] && fabsf(ui_mouse()->y - g_drag_y0) > ui_dp(4)) g_dragging = true;
+    bool dragged = g_dragging && !strcmp(g_drag_id, s->id);
+    if (st.double_clicked && !renaming) {
+        snprintf(g_rename_id, sizeof g_rename_id, "%s", s->id);
+        snprintf(g_rename_buf, sizeof g_rename_buf, "%s", s->title);
+        renaming = true;
+    } else if (st.clicked && !renaming && !g_dragging && !g_just_dropped && !gs.clicked) {
+        ai_sessions_open(s->id);
+        g_sess_open = false;
+    }
+    bool show_actions = st.hover_t > 0.05f || cur || renaming || !strcmp(g_del_id, s->id);
+    UwColor bg = cur ? g_theme.accent_soft : ui_alpha(g_theme.panel3, st.hover_t * 0.8f);
+    CLAY({ .id = rid, .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(4, 6, 6, 6), .childGap = (uint16_t)ui_dp(4),
+                                  .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+           .backgroundColor = ui_col(dragged ? ui_alpha(g_theme.accent, 0.18f) : bg), .cornerRadius = UI_RADIUS_ALL(8) }) {
+        CLAY({ .id = gid, .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(16)), CLAY_SIZING_FIXED(ui_dp(28)) }, .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } } }) {
+            ui_icon(ICON_GRIP_VERTICAL, 13, gs.hover_t > 0.1f || dragged ? g_theme.text2 : g_theme.text3);
+        }
+        if (gs.hovered) ui_set_cursor(4);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) }, .clip = { .horizontal = true } }) {
+            if (renaming) {
+                ui_text_input("ai-sess-ren", g_rename_buf, sizeof g_rename_buf, "会话名称");
+                if (ui_key_pressed(VK_RETURN)) { ui_consume_key(VK_RETURN); ai_sessions_rename(s->id, g_rename_buf); g_rename_id[0] = 0; }
+                else if (ui_key_pressed(VK_ESCAPE)) { ui_consume_key(VK_ESCAPE); g_rename_id[0] = 0; }
+            } else {
+                ui_text(s->title, cur ? FONT_SEMIBOLD : FONT_REGULAR, UI_FS_LABEL, g_theme.text);
+                ui_text(ui_fmt("%s · %d 条消息%s", when_text(s->updated), s->messages, cur ? " · 当前" : ""), FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+            }
+        }
+        if (show_actions) {
+            if (renaming) {
+                if (ui_icon_button_sized(ui_fmt("ai-sr-ok-%d", i), ICON_CHECK, "确定", false, 24, 13)) { ai_sessions_rename(s->id, g_rename_buf); g_rename_id[0] = 0; }
+            } else if (!strcmp(g_del_id, s->id)) {
+                if (ui_button_sized(ui_fmt("ai-sd-yes-%d", i), ICON_TRASH_2, "删除", UI_BTN_DANGER, 0, 24)) { ai_sessions_delete(s->id); g_del_id[0] = 0; }
+                if (ui_icon_button_sized(ui_fmt("ai-sd-no-%d", i), ICON_X, "取消", false, 24, 13)) g_del_id[0] = 0;
+            } else {
+                if (ui_icon_button_sized(ui_fmt("ai-sr-%d", i), ICON_PENCIL, "重命名（也可双击）", false, 24, 13)) {
+                    snprintf(g_rename_id, sizeof g_rename_id, "%s", s->id);
+                    snprintf(g_rename_buf, sizeof g_rename_buf, "%s", s->title);
+                }
+                if (ui_icon_button_sized(ui_fmt("ai-sc-%d", i), ICON_COPY, "复制会话", false, 24, 13)) {
+                    if (ai_sessions_duplicate(s->id)) ui_toast(UI_TOAST_SUCCESS, "已复制会话「%s」", s->title);
+                }
+                if (ui_icon_button_sized(ui_fmt("ai-sl-%d", i), ICON_LINK, "复制会话链接（粘贴到对话里即可引用，点击可打开）", false, 24, 13)) {
+                    char *l = ai_sessions_link(s->id);
+                    uw_clipboard_set(l);
+                    uw_free(l);
+                    ui_toast(UI_TOAST_SUCCESS, "已复制会话链接");
+                }
+                if (!cur && ui_icon_button_sized(ui_fmt("ai-sq-%d", i), ICON_QUOTE, "在当前对话中引用这个会话", false, 24, 13)) {
+                    size_t len = strlen(g_input);
+                    snprintf(g_input + len, sizeof g_input - len, "%suw://ai/session/%s ", len && g_input[len - 1] != ' ' ? " " : "", s->id);
+                    g_sess_open = false;
+                    ui_toast(UI_TOAST_INFO, "已在输入框中引用「%s」，AI 会参考它的内容", s->title);
+                }
+                if (ui_icon_button_sized(ui_fmt("ai-sd-%d", i), ICON_TRASH_2, "删除会话", false, 24, 13)) snprintf(g_del_id, sizeof g_del_id, "%s", s->id);
+            }
+        }
+    }
+}
+
+static void drop_line(void) {
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(2)) } }, .backgroundColor = ui_col(g_theme.accent), .cornerRadius = UI_RADIUS_ALL(1) }) {}
+}
+
+static void sessions_view(void) {
+    const AiSessionInfo *ls;
+    int n = ai_sessions_list(&ls);
+    /* where a dragged row would land (rects of the previous frame) */
+    int drop = -1;
+    g_just_dropped = false;
+    if (g_dragging) {
+        drop = n;
+        for (int i = 0; i < n; i++) {
+            UwRect r = ui_rect_of(ui_idi("ai-sess", i));
+            if (ui_mouse()->y < r.y + r.h * 0.5f) { drop = i; break; }
+        }
+        ui_set_cursor(4);
+        if (!ui_mouse()->down[0]) {
+            int from = -1;
+            for (int i = 0; i < n; i++) if (!strcmp(ls[i].id, g_drag_id)) from = i;
+            if (from >= 0) ai_sessions_move(g_drag_id, drop > from ? drop - 1 : drop);
+            g_dragging = false;
+            g_just_dropped = true;
+            g_drag_id[0] = 0;
+            n = ai_sessions_list(&ls);
+        }
+    } else if (!ui_mouse()->down[0]) g_drag_id[0] = 0;
+    CLAY({ .id = CLAY_ID("ai-sessions"), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
+                                                     .padding = UI_PAD(10, 10, 10, 10), .childGap = (uint16_t)ui_dp(4) },
+           .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
+        if (ui_button_sized("ai-sess-new2", ICON_PLUS, "新建会话", UI_BTN_ACCENT_SOFT, -1, 32)) { ai_sessions_new(); g_sess_open = false; }
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(2, 2, 4, 2) } }) {
+            ui_paragraph("ai-sess-tip", "点击打开 · 双击重命名 · 拖动左侧把手调整顺序 · 会话链接可粘贴到对话中引用", FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.35f);
+        }
+        for (int i = 0; i < n; i++) {
+            if (drop == i) drop_line();
+            session_row(i, &ls[i], n);
+        }
+        if (drop == n) drop_line();
+    }
+}
+
 static void markdown(const char *idbase, const char *text, UwColor color) {
     if (!text || !text[0]) return;
     char *copy = uw_strdup(text);
@@ -45,6 +280,11 @@ static void markdown(const char *idbase, const char *text, UwColor color) {
         if (*t) {
             strip_inline(t);
             const char *id = ui_fmt("%s-l%d", idbase, li++);
+            MdLink links[6];
+            char rest[512];
+            int nl_ = in_code ? 0 : extract_links(t, links, 6, rest, sizeof rest);
+            /* a line that is only links (and list markers / punctuation) becomes just the buttons */
+            if (nl_ && only_decoration(rest)) { link_buttons(id, links, nl_); line = nl ? nl + 1 : NULL; continue; }
             if (in_code) {
                 CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(10, 10, 4, 4) },
                        .backgroundColor = ui_col(g_theme.panel3), .cornerRadius = UI_RADIUS_ALL(6) }) {
@@ -64,6 +304,7 @@ static void markdown(const char *idbase, const char *text, UwColor color) {
             } else {
                 ui_paragraph(id, t, FONT_REGULAR, UI_FS_BODY, color, 1.5f);
             }
+            if (nl_) link_buttons(id, links, nl_);
         }
         line = nl ? nl + 1 : NULL;
     }
@@ -311,10 +552,10 @@ void editor_ai_panel(f32 width_dp) {
                 }
             }
         }
-        if (ui_icon_button("ai-new", ICON_SQUARE_PEN, "新对话", false)) ai_new_chat();
         if (ui_icon_button("ai-set", ICON_SETTINGS, "AI 供应商设置", false)) editor_open_settings(SET_TAB_AI);
         if (ui_icon_button("ai-close", ICON_X, "关闭 (Ctrl+J)", false)) E->ai_open = false;
     }
+    session_bar();
     /* messages */
     Clay_ElementId list_id = CLAY_ID("ai-list");
     int count;
@@ -334,7 +575,8 @@ void editor_ai_panel(f32 width_dp) {
     }
     g_last_count = count;
     g_last_len = total_len;
-    CLAY({ .id = list_id, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
+    if (g_sess_open) sessions_view();
+    else CLAY({ .id = list_id, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
                                       .padding = UI_PAD(14, 14, 12, 12), .childGap = (uint16_t)ui_dp(12) },
            .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
         if (count == 0 && ai_state() == AI_IDLE) empty_state();
@@ -345,7 +587,7 @@ void editor_ai_panel(f32 width_dp) {
                 CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childAlignment = { .x = CLAY_ALIGN_X_RIGHT } } }) {
                     CLAY({ .layout = { .sizing = { CLAY_SIZING_PERCENT(0.88f), UI_FIT }, .padding = UI_PAD(12, 12, 8, 8) },
                            .backgroundColor = ui_col(g_theme.accent_soft), .cornerRadius = { ui_dp(12), ui_dp(12), ui_dp(12), ui_dp(4) } }) {
-                        ui_paragraph(ui_fmt("aiu-%d", i), m->content, FONT_REGULAR, UI_FS_BODY, g_theme.text, 1.5f);
+                        paragraph_links(ui_fmt("aiu-%d", i), m->content, FONT_REGULAR, UI_FS_BODY, g_theme.text);
                     }
                 }
             } else if (m->role == AI_NOTICE) {
@@ -442,6 +684,7 @@ void editor_ai_panel(f32 width_dp) {
                 if ((ui_button_sized("ai-send", ICON_SEND, "发送", can ? UI_BTN_PRIMARY : UI_BTN_SECONDARY, 0, 30) || submitted) && can) {
                     if (ai_send(g_input)) g_input[0] = 0;
                     g_stick_bottom = true;
+                    g_sess_open = false;
                 }
             }
         }

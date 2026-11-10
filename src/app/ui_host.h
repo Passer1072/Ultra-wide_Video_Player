@@ -19,4 +19,23 @@ int  ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int mi
 int  ui_host_shot(const UiHostCallbacks *cb, int w, int h, f32 scale, const char *out_png);
 UwWindow *ui_host_window(void);
 
+/* Frame statistics (debug overlay / get_debug_stats). Averages cover the last second. */
+#define UI_HOST_HIST 240
+typedef struct UiHostStats {
+    f64  fps;                              /* frames presented in the last second (rendering is on demand) */
+    f64  interval_ms_avg, interval_ms_max; /* time between presented frames */
+    f64  work_ms_avg, work_ms_max;         /* CPU time of one frame (all phases) */
+    f64  before_ms, build_ms, render_ms, present_ms;
+    f32  hist_work[UI_HOST_HIST];          /* ms per frame, ring */
+    f32  hist_interval[UI_HOST_HIST];
+    int  hist_head;
+    i64  frames;
+    bool gdi_present;                      /* window on a display of another adapter (CPU copy path) */
+    int  width, height;
+} UiHostStats;
+const UiHostStats *ui_host_stats(void);
+/* Keep rendering every frame (measure the maximum frame rate); off = on-demand rendering. */
+void ui_host_set_continuous(bool on);
+bool ui_host_continuous(void);
+
 #endif

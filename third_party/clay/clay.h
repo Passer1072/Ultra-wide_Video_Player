@@ -2805,6 +2805,9 @@ void Clay__CalculateFinalLayout(void) {
                             break;
                         }
                         case CLAY__ELEMENT_CONFIG_TYPE_CLIP: {
+                            // UltraWall: always emit the START - the matching SCISSOR_END is emitted unconditionally, so a
+                            // culled (offscreen) clip element used to pop its parent's scissor and unclip the rest of a scroll list
+                            shouldRender = true;
                             renderCommand.commandType = CLAY_RENDER_COMMAND_TYPE_SCISSOR_START;
                             renderCommand.renderData = CLAY__INIT(Clay_RenderData) {
                                 .clip = {

@@ -4,6 +4,8 @@
 #include "http.h"
 #include "../api/api.h"
 #include "../app/editor.h"
+#include "../app/ui_nav.h"
+#include "ai_sessions.h"
 #include "../base/thread.h"
 #include "yyjson.h"
 
@@ -118,6 +120,17 @@ const char *ai_friendly_name(const char *cmd) {
         { "search_help_docs", "查阅使用手册" }, { "set_zone", "设置显示区域" }, { "get_zones", "查看显示区域" },
         { "list_library", "浏览预设库" }, { "apply_library_item", "应用预设" }, { "save_template", "保存为模板" },
         { "list_venues", "查看场地配置" }, { "apply_venue", "应用场地配置" }, { "save_venue", "保存场地配置" }, { "set_default_venue", "设置默认场地" },
+        { "create_effect_preset", "制作特效预设" }, { "create_text_style", "制作艺术字样式" }, { "create_motion_preset", "制作动效组合" },
+        { "save_as_preset", "存为预设" }, { "get_preset", "查看预设参数" }, { "delete_preset", "删除预设" },
+        { "bake_background", "烘焙背景图片" }, { "generate_background", "生成背景图片" }, { "delete_template", "删除模板" },
+        { "get_ui_state", "查看你当前的界面" }, { "ui_navigate", "跳转界面" }, { "ui_highlight", "指出控件位置" }, { "ui_section", "展开属性分组" },
+        { "close_dialog", "关闭对话框" }, { "fill_dialog", "替你填写表单" },
+        { "set_region_mode", "设置区域模板方式" }, { "list_ai_sessions", "查看会话列表" }, { "read_ai_session", "阅读引用的会话" },
+        { "rename_ai_session", "给会话起标题" }, { "get_debug_stats", "读取运行诊断数据" }, { "set_debug_overlay", "显示调试信息" },
+        { "get_video_frame", "查看视频画面框" }, { "set_video_frame", "调整视频位置与大小" }, { "reset_video_frame", "还原视频画面框" },
+        { "list_tracks", "查看轨道" }, { "add_track", "添加轨道" }, { "update_track", "修改轨道" }, { "delete_track", "删除轨道" },
+        { "add_track_clip", "添加到轨道" }, { "update_track_clip", "修改轨道片段" }, { "split_track_clip", "拆分轨道片段" },
+        { "delete_track_clip", "删除轨道片段" }, { "split_clip", "拆分播放列表片段" },
     };
     for (size_t i = 0; i < UW_ARRAY_COUNT(map); i++) if (!strcmp(map[i][0], cmd)) return map[i][1];
     return cmd;
@@ -130,6 +143,13 @@ static const char *k_system =
     "中墙播放普通 16:9 视频（播放列表），视频左右两侧的空白称为「中墙左侧区域 / 中墙右侧区域」（zone: bar_left / bar_right），"
     "默认用「视频模糊延伸」填充，也可以改为像左右墙一样显示自定义内容（背景 + 图层）。左右墙默认显示自定义内容（Logo、文字、形状、循环视频、动效），"
     "也可以改为「视频模糊延伸」。用 get_zones / set_zone 查看和切换每个区域的显示方式。\n"
+    "【视频画面与多轨】视频不一定是 16:9、1080P：中墙里有一个「视频画面框」，默认自动按第一段视频的比例放到最大（720P 会自动放大到墙高），"
+    "中墙两侧区域的宽度跟随画面框自动变化。用 set_video_frame 调整画面框的位置、大小、比例（居中、铺满高度、铺满中墙、指定比例），reset_video_frame 一键还原；"
+    "bars_follow=clip 时两侧区域随当前播放的片段实时变化。单段视频可用 update_clip 设置 fit (contain 完整 / cover 铺满 / stretch 拉伸 / original 原始像素)，"
+    "或 own_frame=true + frame 给这一段单独的位置和大小。"
+    "时间轴像剪辑软件一样分轨：V1 = 主视频（播放列表，add_clip），A1 = 主视频的声音；V2 以上是叠加在中墙上的视频轨（画中画、角标、叠加素材，可设位置大小、不透明度、混合模式、淡入淡出），"
+    "A2 以上是独立音轨（配音、音效，可设音量、淡入淡出）。用 list_tracks 查看，add_track_clip 把素材放到某条轨道的某个时间（没有合适的轨道会自动新建），"
+    "update_track_clip 移动 / 裁剪 / 调整，split_track_clip 拆分轨道片段（主视频的片段用 split_clip 拆分、update_clip 的 in / out 裁剪）。左右墙和两侧区域的动效使用独立的连续时钟，视频循环播放时不会跳变。\n"
     "【能力】你可以通过工具完成软件内的任何操作：查看与编辑项目、墙面与区域、图层与动画、播放列表、播放控制、保存与打开、导出视频、"
     "播放输出与声卡、展厅模式与开机自启、定时计划、局域网遥控、界面调整、撤销重做、查阅使用手册。"
     "你不能看到屏幕，也不能操作鼠标；只能通过提供的工具（软件内部的专用接口）读取状态和修改。\n"
@@ -140,12 +160,33 @@ static const char *k_system =
     "2. 动手前先调用 get_project_overview 了解画布、墙面、素材和图层；修改已有对象前先查询真实 ID，绝不能编造 ID。\n"
     "3. 坐标单位是画布像素：图层的 x / y 是图层中心相对所在墙（或区域）左上角的位置，墙高通常为 1080；宽度以查询结果为准。\n"
     "4. 多个修改优先用 apply_operations 一次提交，减少往返。文字排版像 Office 文本框：长段落设 text.box_mode=1 并用图层 w 指定文本框宽度（自动换行），text.align 0 左 / 1 居中 / 2 右 / 3 两端对齐，text.line_height 行距倍数，text.para_before / para_after 段前段后(px)，text.indent 首行缩进(字)，text.italic / underline / strike；图层对齐到墙面用 align_layers（left/center/right/top/middle/bottom）。\n"
-    "5. 善用预设库：先用 list_library 查看模板 / 背景图片 / 特效 / 动效 / 艺术字 / 装饰，再用 apply_template 或 apply_library_item 快速做出专业效果，最后按用户的内容修改文字。场地尺寸 (list_venues) 由用户维护，不要随意更改。\n"
-    "6. 完成设计后调用 check_layout_issues 检查越界、贴近墙角、重叠和对比度问题，并主动修正；必要时用 describe_canvas 复核。\n"
-    "7. 需要用户提供的图片或视频时，调用 request_user_file 让用户自己选择文件并说明用途；你无权读取用户磁盘。\n"
-    "8. 审批：用户可选择 手动审批（每个修改操作都需用户批准）/ 自动审批（常规修改直接执行，保存、删除、导出、开机自启、定时计划、遥控等系统级操作需批准）"
+    "5. 善用预设库：先用 list_library 查看模板 / 背景图片 / 特效 / 动效 / 艺术字 / 装饰，再用 apply_template 或 apply_library_item 快速做出专业效果，最后按用户的内容修改文字。"
+    "apply_template 的 regions 参数可以只换某几个区域（例如只换左墙），不同区域可以混合套用不同模板。"
+    "每个区域有模板方式 (get_zones 的 template_mode)：follow 跟随模板 / custom 自定义 (换模板不改动) / locked 锁定 (换模板和编辑都不改变)；用 set_region_mode 修改，锁定的区域不要擅自解锁。"
+    "模板里的文字和图片有角色 role (title 标题 / subtitle 副标题 / english 英文 / logo / statN 数据 …)，用户改过的内容换模板时会按角色自动保留；"
+    "修改模板中的某个位置可以直接用 update_layer 的 wall + role（例如把左墙 title 改成公司名），不必先查 ID。场地尺寸 (list_venues) 由用户维护，不要随意更改。\n"
+    "6. 创作与扩充预设库：用户想要库里没有的效果时，你可以自己设计并保存成预设，之后用户和你都能反复使用——"
+    "create_effect_preset 组合 15 种程序化动效（flow_gradient 流动渐变、particles 粒子光斑、light_sweep 扫光、aurora 极光、dot_grid 点阵、starfield 星空穿梭、"
+    "plexus 粒子连线、waves 流光丝带、smoke 烟雾云海、rays 光束圣光、grid 科技网格、ripple 水波涟漪、hexgrid 六边形脉冲、confetti 彩纸花瓣、datastream 数据流）"
+    "并调整速度/密度/大小/强度和 4 个颜色；create_text_style 设计艺术字（字体、字重、渐变、描边、发光阴影、字距、扫光）；create_motion_preset 组合入场/循环/出场动画；"
+    "save_as_preset 把画布上做好的文字样式、动画或动效存进库；generate_background 把动效定格成静态背景图；"
+    "bake_background 把一个区域里用渐变、形状、文字、装饰、特效叠加设计出的画面烘焙成一张背景图（remove_layers=true 可把原图层合并进图片）。"
+    "修改用户自己的预设：先 get_preset 读取，再用同一个 id 调用 create_*；内置预设不能修改，可另存新预设。一个区域可以叠加多个动效图层（不同混合模式、透明度）做出更丰富的效果。"
+    "满意的整体设计可用 save_template 保存为模板。删除预设或模板前先确认是用户想要的。\n"
+    "7. 了解用户的处境：每条用户消息末尾的 [用户当前界面] 告诉你用户正在看哪个面板、选中了什么、打开了哪个对话框；"
+    "用户说“这个”“这里”“当前选中的”时就指这些。需要更多细节（选中图层的全部属性、属性面板有哪些分组、对话框表单内容）时调用 get_ui_state。\n"
+    "8. 引导用户：在回复中可以放跳转按钮，写法是 Markdown 链接 [按钮文字](uw://地址)，用户点击即可跳到对应位置，例如 [打开场地配置](uw://settings/venue)、"
+    "[查看特效预设](uw://presets/effects)、[选中这个标题](uw://select/layer/图层ID)。可用地址：%TARGETS%。"
+    "教用户自己操作时，用 ui_highlight 闪烁标出要点的按钮，用 ui_navigate 直接带用户过去；需要填写的表单可用 fill_dialog 替用户填好再让用户确认。"
+    "这些都只改变界面显示，不修改项目。不要编造地址或图层 ID。\n"
+    "9. 会话：用户可以在多个会话之间切换。用户消息里出现 uw://ai/session/<id> 表示引用了另一个会话，其内容会附在消息后（需要更多可调用 read_ai_session）。"
+    "新会话的第一轮完成后，用 rename_ai_session 起一个 4~10 字的标题。回复里也可以放 [打开那个会话](uw://ai/session/<id>) 按钮。\n"
+    "10. 完成设计后调用 check_layout_issues 检查越界、贴近墙角、重叠和对比度问题，并主动修正；必要时用 describe_canvas 复核。\n"
+    "11. 需要用户提供的图片或视频时，调用 request_user_file 让用户自己选择文件并说明用途；你无权读取用户磁盘。\n"
+    "12. 审批：用户可选择 手动审批（每个修改操作都需用户批准）/ 自动审批（常规修改直接执行，保存、删除、导出、开机自启、定时计划、遥控等系统级操作需批准）"
     "/ 无需审批（全部直接执行）。当前模式见用户消息末尾的 [编辑器状态]。被用户拒绝的操作不要重复尝试，改为说明原因或给出替代方案。\n"
-    "9. 用户询问使用方法时，可先用 search_help_docs 查阅使用手册，再用中文简洁说明操作步骤；不必调用修改类工具。\n"
+    "13. 用户询问使用方法时，可先用 search_help_docs 查阅使用手册，再用中文简洁说明操作步骤；不必调用修改类工具。\n"
+    "14. 只做用户明确要求的修改：不要顺手改动用户没提到的属性（例如把叠加视频静音、改音量、移动别的图层）；觉得有必要时，在回复末尾提出建议，由用户决定。\n"
     "【展厅设计建议】标题字号建议 90~160 px，正文不小于 40 px（观众距离较远）；重要内容放在墙面中部，距离墙角至少安全边距；"
     "文字与背景对比度要高；全场配色保持统一（可用 extract_palette 从 Logo 或视频取色）；动画宜克制（淡入、上滑、轻微漂浮、扫光）。"
     "左右墙可以对称呼应，也可以一侧放标题、一侧放标语或数据。\n"
@@ -350,6 +391,9 @@ static void push_msg(AiRole role, const char *content) {
     uw_vec_push(A.msgs, m);
 }
 
+/* screenshots / UI tests: show a conversation without a provider */
+void ai_debug_push(bool user, const char *text) { push_msg(user ? AI_USER : AI_ASSISTANT, text); }
+
 static void notice(const char *text, bool error) {
     push_msg(AI_NOTICE, text);
     A.msgs[uw_vec_len(A.msgs) - 1].error = error;
@@ -375,10 +419,13 @@ static char *editor_context(void) {
     if (E->sel == SEL_WALL) snprintf(sel, sizeof sel, "墙面 %s", project_wall_name(E->sel_wall));
     else if (E->sel != SEL_NONE) snprintf(sel, sizeof sel, "%s %s", sk[E->sel], E->sel_id);
     static const char *modes[] = { "无需审批", "自动审批", "手动审批" };
-    return uw_fmt("\n\n[编辑器状态] 选中: %s · 播放时间 %.1f s · 界面 %s · 画布 %d×%d，左墙 %d / 中墙 %d / 右墙 %d px · 素材 %d 个 · 播放列表 %d 段 · 审批模式: %s",
-                  sel, st.time, E->pro ? "专业" : "基础", p->canvas_w, p->canvas_h, p->split[0], p->split[1] - p->split[0],
-                  p->canvas_w - p->split[1], (int)uw_vec_len(p->assets), (int)uw_vec_len(p->clips),
-                  modes[UW_CLAMP(g_settings.ai_confirm_mode, 0, 2)]);
+    char *ui = ui_nav_context_line();
+    char *r = uw_fmt("\n\n[编辑器状态] 选中: %s · 播放时间 %.1f s %s · 界面 %s · 画布 %d×%d，左墙 %d / 中墙 %d / 右墙 %d px · 素材 %d 个 · 播放列表 %d 段 · %s · 审批模式: %s\n%s",
+                     sel, st.time, st.playing ? "(播放中)" : "(暂停)", E->pro ? "专业" : "基础", p->canvas_w, p->canvas_h, p->split[0], p->split[1] - p->split[0],
+                     p->canvas_w - p->split[1], (int)uw_vec_len(p->assets), (int)uw_vec_len(p->clips), E->dirty ? "有未保存的修改" : "已保存",
+                     modes[UW_CLAMP(g_settings.ai_confirm_mode, 0, 2)], ui);
+    uw_free(ui);
+    return r;
 }
 
 bool ai_send(const char *text) {
@@ -390,7 +437,9 @@ bool ai_send(const char *text) {
     A.approve_all = false;
     push_msg(AI_USER, text);
     char *ctx = editor_context();
-    A.msgs[uw_vec_len(A.msgs) - 1].api_content = uw_fmt("%s%s", text, ctx);
+    char *cite = ai_sessions_citations(text);   /* conversations the user linked (uw://ai/session/...) */
+    A.msgs[uw_vec_len(A.msgs) - 1].api_content = uw_fmt("%s%s%s", text, cite ? cite : "", ctx);
+    uw_free(cite);
     uw_free(ctx);
     if (E && !A.txn_open) { editor_txn_begin(); A.txn_open = true; }
     start_request();
@@ -443,7 +492,106 @@ void ai_new_chat(void) {
     for (size_t i = 0; i < uw_vec_len(A.msgs); i++) free_msg(&A.msgs[i]);
     uw_vec_clear(A.msgs);
     A.turn = 0;
+    memset(A.turn_undo_depth, 0, sizeof A.turn_undo_depth);   /* undo records belong to the old conversation */
     ui_request_redraw();
+}
+
+/* ---- conversation <-> JSON (sessions) ------------------------------------------------------------------------- */
+static const char *k_roles[] = { "user", "assistant", "notice" };
+
+char *ai_conversation_json(void) {
+    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(d);
+    yyjson_mut_doc_set_root(d, root);
+    yyjson_mut_obj_add_int(d, root, "turn", A.turn);
+    yyjson_mut_val *arr = yyjson_mut_arr(d);
+    for (size_t i = 0; i < uw_vec_len(A.msgs); i++) {
+        const AiMsg *m = &A.msgs[i];
+        yyjson_mut_val *o = yyjson_mut_obj(d);
+        yyjson_mut_obj_add_str(d, o, "role", k_roles[UW_CLAMP((int)m->role, 0, 2)]);
+        yyjson_mut_obj_add_strcpy(d, o, "content", m->content ? m->content : "");
+        if (m->api_content) yyjson_mut_obj_add_strcpy(d, o, "api", m->api_content);
+        if (m->reasoning) yyjson_mut_obj_add_strcpy(d, o, "reasoning", m->reasoning);
+        yyjson_mut_obj_add_int(d, o, "turn", m->turn);
+        if (m->error) yyjson_mut_obj_add_bool(d, o, "error", true);
+        if (uw_vec_len(m->calls)) {
+            yyjson_mut_val *ca = yyjson_mut_arr(d);
+            for (size_t k = 0; k < uw_vec_len(m->calls); k++) {
+                const AiCall *c = &m->calls[k];
+                yyjson_mut_val *co = yyjson_mut_obj(d);
+                yyjson_mut_obj_add_strcpy(d, co, "id", c->id);
+                yyjson_mut_obj_add_strcpy(d, co, "name", c->name);
+                if (c->args) yyjson_mut_obj_add_strcpy(d, co, "args", c->args);
+                if (c->result) yyjson_mut_obj_add_strcpy(d, co, "result", c->result);
+                /* a call still waiting when the conversation is stored can never be answered later */
+                AiCallState st = c->state == CALL_PENDING || c->state == CALL_CONFIRM ? CALL_SKIPPED : c->state;
+                yyjson_mut_obj_add_int(d, co, "state", (int)st);
+                yyjson_mut_arr_append(ca, co);
+            }
+            yyjson_mut_obj_add_val(d, o, "calls", ca);
+        }
+        yyjson_mut_arr_append(arr, o);
+    }
+    yyjson_mut_obj_add_val(d, root, "messages", arr);
+    size_t len;
+    char *js = yyjson_mut_write(d, YYJSON_WRITE_ALLOW_INVALID_UNICODE, &len);
+    yyjson_mut_doc_free(d);
+    char *out = uw_strdup(js ? js : "{}");
+    free(js);
+    return out;
+}
+
+static char *jdup(yyjson_val *o, const char *k) {
+    const char *s = yyjson_get_str(yyjson_obj_get(o, k));
+    return s ? uw_strdup(s) : NULL;
+}
+
+bool ai_conversation_load(const char *json, size_t n) {
+    yyjson_doc *doc = json ? yyjson_read(json, n, YYJSON_READ_ALLOW_INVALID_UNICODE) : NULL;
+    if (!doc) return false;
+    ai_new_chat();
+    yyjson_val *root = yyjson_doc_get_root(doc);
+    A.turn = (int)yyjson_get_int(yyjson_obj_get(root, "turn"));
+    size_t i, cnt;
+    yyjson_val *mv;
+    yyjson_arr_foreach(yyjson_obj_get(root, "messages"), i, cnt, mv) {
+        AiMsg m;
+        memset(&m, 0, sizeof m);
+        const char *role = yyjson_get_str(yyjson_obj_get(mv, "role"));
+        m.role = role && !strcmp(role, "user") ? AI_USER : role && !strcmp(role, "notice") ? AI_NOTICE : AI_ASSISTANT;
+        m.content = jdup(mv, "content");
+        if (!m.content) m.content = uw_strdup("");
+        m.api_content = jdup(mv, "api");
+        m.reasoning = jdup(mv, "reasoning");
+        m.turn = (int)yyjson_get_int(yyjson_obj_get(mv, "turn"));
+        m.error = yyjson_get_bool(yyjson_obj_get(mv, "error"));
+        size_t k, kn;
+        yyjson_val *cv;
+        yyjson_arr_foreach(yyjson_obj_get(mv, "calls"), k, kn, cv) {
+            AiCall c;
+            memset(&c, 0, sizeof c);
+            snprintf(c.id, sizeof c.id, "%s", yyjson_get_str(yyjson_obj_get(cv, "id")) ? yyjson_get_str(yyjson_obj_get(cv, "id")) : "");
+            snprintf(c.name, sizeof c.name, "%s", yyjson_get_str(yyjson_obj_get(cv, "name")) ? yyjson_get_str(yyjson_obj_get(cv, "name")) : "");
+            c.args = jdup(cv, "args");
+            c.result = jdup(cv, "result");
+            c.state = (AiCallState)yyjson_get_int(yyjson_obj_get(cv, "state"));
+            uw_vec_push(m.calls, c);
+        }
+        uw_vec_push(A.msgs, m);
+    }
+    yyjson_doc_free(doc);
+    ui_request_redraw();
+    return true;
+}
+
+u32 ai_conversation_sig(void) {
+    u32 h = (u32)uw_vec_len(A.msgs) * 2654435761u;
+    for (size_t i = 0; i < uw_vec_len(A.msgs); i++) {
+        const AiMsg *m = &A.msgs[i];
+        h = h * 31 + (u32)(m->content ? strlen(m->content) : 0);
+        for (size_t k = 0; k < uw_vec_len(m->calls); k++) h = h * 31 + (u32)m->calls[k].state + (u32)(m->calls[k].result ? strlen(m->calls[k].result) : 0);
+    }
+    return h;
 }
 
 /* ---- tool execution ---------------------------------------------------------------------------------------------- */
@@ -536,6 +684,7 @@ int ai_pending_confirms(void) {
 }
 
 void ai_update(void) {
+    ai_sessions_tick();
     if (A.state == AI_REQUESTING && uw_atomic_load32(&A.done)) {
         uw_thread_join(A.worker);
         A.worker = NULL;
@@ -716,12 +865,16 @@ void ai_init(const char *assets_dir) {
     http_init(ca);
     uw_free(ca);
     api_init();
+    ai_sessions_register_api();
     A.tools_json = api_tools_json(API_REMOTE & 0);
-    A.system_prompt = uw_strdup(k_system);
+    /* the jump targets are maintained next to their implementation (ui_nav.c) */
+    const char *ph = strstr(k_system, "%TARGETS%");
+    A.system_prompt = ph ? uw_fmt("%.*s%s%s", (int)(ph - k_system), k_system, UI_NAV_TARGETS_HELP, ph + 9) : uw_strdup(k_system);
 }
 
 void ai_shutdown(void) {
-    if (A.state == AI_REQUESTING) { http_cancel(&A.cancel); uw_thread_join(A.worker); }
+    if (A.state == AI_REQUESTING) { http_cancel(&A.cancel); uw_thread_join(A.worker); A.state = AI_IDLE; }
+    ai_sessions_shutdown();
     if (A.test_thread) uw_thread_join(A.test_thread);
     for (size_t i = 0; i < uw_vec_len(A.msgs); i++) free_msg(&A.msgs[i]);
     uw_vec_free(A.msgs);

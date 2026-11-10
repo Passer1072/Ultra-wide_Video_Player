@@ -103,6 +103,9 @@ struct MediaSource {
     u8 *sw_planes[4];
     int sw_linesize[4];
     int dropped;
+    volatile i64 decoded;          /* debug: video frames out of the decoder */
+    volatile i64 decode_us;        /* debug: time spent inside the decoder (send / receive) */
+    i64 presented;                 /* debug: new frames handed out by media_video_frame */
     volatile i32 video_eos_serial;
 
     AudioBuf ab;
@@ -606,15 +609,21 @@ static int video_thread(void *u) {
             uw_mutex_unlock(&s->seek_m);
         }
         cur_loop = n->loop;
+        f64 td = uw_time_now();
         int r = avcodec_send_packet(s->vdec, n->kind == PKT_EOS ? NULL : n->pkt);
         if (r < 0 && r != AVERROR(EAGAIN) && r != AVERROR_EOF) s->dropped++;
+        f64 busy = uw_time_now() - td;
         for (;;) {
+            td = uw_time_now();
             r = avcodec_receive_frame(s->vdec, f);
+            busy += uw_time_now() - td;
             if (r < 0) break;
-            video_output(s, f, dec_serial, cur_loop, skip);
+            s->decoded++;
+            video_output(s, f, dec_serial, cur_loop, skip);   /* may wait for a free slot: not decoder time */
             av_frame_unref(f);
             if ((u32)s->serial != dec_serial) break;
         }
+        s->decode_us += (i64)(busy * 1e6);
         if (n->kind == PKT_EOS) {
             avcodec_flush_buffers(s->vdec);
             if (!s->loop) s->video_eos_serial = (i32)n->serial;
@@ -1030,8 +1039,9 @@ const VideoFrame *media_video_frame(MediaSource *s, f64 t, bool *fresh) {
             if (i == best) continue;
             if (sl->state == SLOT_SHOWN || (sl->state == SLOT_QUEUED && sl->order < ord)) sl->state = SLOT_FREE;
         }
-        s->slots[best].state = SLOT_SHOWN;
+        s->slots[best].state = SLOT_SHOWN;      /* best is always a queued (new) frame */
         s->shown = best;
+        s->presented++;
         uw_cond_broadcast(&s->fc);
     }
     const VideoFrame *vf = s->shown >= 0 ? &s->slots[s->shown].vf : NULL;
@@ -1142,6 +1152,10 @@ void media_stats(MediaSource *s, MediaStats *st) {
     uw_mutex_unlock(&s->ab.m);
     st->dropped = s->dropped;
     st->serial = (u32)s->serial;
+    st->hw = s->hw;
+    st->decoded = s->decoded;
+    st->decode_us = s->decode_us;
+    st->presented = s->presented;
 }
 
 /* ---- thumbnails ---------------------------------------------------------------------- */

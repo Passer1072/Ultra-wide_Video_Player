@@ -79,6 +79,11 @@ typedef struct GfxSwapchain {
     int  w, h;
     bool tearing;
     HANDLE waitable;
+    /* GDI present: used when the window's monitor is driven by another adapter (remote desktop, virtual or
+     * software displays). DXGI's cross-adapter present is extremely slow there (~180 ms per frame). */
+    bool gdi;
+    ID3D11Texture2D *gdi_tex, *gdi_staging;
+    f64  gdi_last;
 } GfxSwapchain;
 
 typedef struct GfxDevice {
@@ -124,6 +129,21 @@ void gfx_swapchain_release(GfxSwapchain *s);
 void gfx_bind_target(ID3D11RenderTargetView *rtv, int w, int h);
 void gfx_bind_gfx_target(GfxTarget *t);
 void gfx_clear(ID3D11RenderTargetView *rtv, UwColor c);
+/* Non-blocking GPU timer (timestamp queries); results arrive a few frames later. */
+#define GFX_TIMER_RING 4
+typedef struct GfxTimer {
+    ID3D11Query *dj[GFX_TIMER_RING], *a[GFX_TIMER_RING], *b[GFX_TIMER_RING];
+    bool busy[GFX_TIMER_RING];
+    int  head, active;
+    f64  ms;                   /* latest result, < 0 until the first one arrives */
+} GfxTimer;
+void gfx_timer_begin(GfxTimer *t);
+void gfx_timer_end(GfxTimer *t);
+f64  gfx_timer_poll(GfxTimer *t);
+void gfx_timer_release(GfxTimer *t);
+/* Dedicated video memory in use by this process (MB), -1 if unknown. */
+f64  gfx_gpu_memory_mb(void);
+void gfx_finish(void);   /* flush and wait until the GPU is idle (timing / diagnostics) */
 void gfx_set_scissor(int x, int y, int w, int h);   /* w<=0 disables */
 
 /* Fill dst rect (pixels, in the current target) and the default full UV. */

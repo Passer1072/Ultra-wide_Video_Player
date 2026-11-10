@@ -600,6 +600,486 @@
    ],
    "blend": "screen",
    "note": ""
+  },
+  {
+   "id": "stars_warp_blue",
+   "name": "星际穿越·蓝",
+   "category": "星空",
+   "effect": "starfield",
+   "fx": [
+    0.8,
+    0.7,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#93C5FD",
+    "#E0F2FE",
+    "#FFFFFF",
+    "#020617"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "stars_warp_gold",
+   "name": "星际穿越·金",
+   "category": "星空",
+   "effect": "starfield",
+   "fx": [
+    0.6,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FDE68A",
+    "#FBBF24",
+    "#FFFFFF",
+    "#0A0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "plexus_tech",
+   "name": "粒子连线·科技蓝",
+   "category": "连线",
+   "effect": "plexus",
+   "fx": [
+    0.5,
+    0.8,
+    0.5,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#38BDF8",
+    "#22D3EE",
+    "#E0F2FE",
+    "#030814"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "plexus_green",
+   "name": "粒子连线·数据绿",
+   "category": "连线",
+   "effect": "plexus",
+   "fx": [
+    0.5,
+    0.9,
+    0.4,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#4ADE80",
+    "#86EFAC",
+    "#ECFDF5",
+    "#02100A"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "ribbons_violet",
+   "name": "流光丝带·蓝紫",
+   "category": "丝带",
+   "effect": "waves",
+   "fx": [
+    0.5,
+    0.6,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#6366F1",
+    "#A78BFA",
+    "#22D3EE",
+    "#07051A"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "ribbons_fire",
+   "name": "流光丝带·金红",
+   "category": "丝带",
+   "effect": "waves",
+   "fx": [
+    0.5,
+    0.6,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F59E0B",
+    "#EF4444",
+    "#FDE68A",
+    "#140503"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "smoke_indigo",
+   "name": "烟雾云海·靛蓝",
+   "category": "烟雾",
+   "effect": "smoke",
+   "fx": [
+    0.3,
+    0.6,
+    0.8,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#1E3A8A",
+    "#3B82F6",
+    "#93C5FD",
+    "#020617"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "smoke_warm",
+   "name": "烟雾云海·暖金",
+   "category": "烟雾",
+   "effect": "smoke",
+   "fx": [
+    0.3,
+    0.6,
+    0.8,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#92400E",
+    "#F59E0B",
+    "#FDE68A",
+    "#0C0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "rays_gold",
+   "name": "圣光光束·金",
+   "category": "光束",
+   "effect": "rays",
+   "fx": [
+    0.35,
+    0.7,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FDE68A",
+    "#F59E0B",
+    "#FFFFFF",
+    "#0A0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "rays_ice",
+   "name": "圣光光束·冰蓝",
+   "category": "光束",
+   "effect": "rays",
+   "fx": [
+    0.35,
+    0.7,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#BAE6FD",
+    "#60A5FA",
+    "#FFFFFF",
+    "#030814"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "grid_cyan",
+   "name": "科技网格·青",
+   "category": "网格",
+   "effect": "grid",
+   "fx": [
+    0.5,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#22D3EE",
+    "#38BDF8",
+    "#0EA5E9",
+    "#020611"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "grid_violet",
+   "name": "科技网格·紫",
+   "category": "网格",
+   "effect": "grid",
+   "fx": [
+    0.5,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#A855F7",
+    "#E879F9",
+    "#6366F1",
+    "#07030F"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "ripple_sea",
+   "name": "水波涟漪·海蓝",
+   "category": "水波",
+   "effect": "ripple",
+   "fx": [
+    0.5,
+    0.6,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#38BDF8",
+    "#7DD3FC",
+    "#E0F2FE",
+    "#06223A"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "ripple_sakura",
+   "name": "水波涟漪·樱粉",
+   "category": "水波",
+   "effect": "ripple",
+   "fx": [
+    0.45,
+    0.6,
+    0.6,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F9A8D4",
+    "#FBCFE8",
+    "#FFFFFF",
+    "#1A0814"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "hex_cyan",
+   "name": "六边形脉冲·青",
+   "category": "蜂巢",
+   "effect": "hexgrid",
+   "fx": [
+    0.6,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#22D3EE",
+    "#67E8F9",
+    "#0EA5E9",
+    "#020B10"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "hex_amber",
+   "name": "六边形脉冲·琥珀",
+   "category": "蜂巢",
+   "effect": "hexgrid",
+   "fx": [
+    0.6,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F59E0B",
+    "#FCD34D",
+    "#EA580C",
+    "#0C0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "confetti_party",
+   "name": "彩纸庆典",
+   "category": "庆典",
+   "effect": "confetti",
+   "fx": [
+    0.8,
+    0.8,
+    0.5,
+    1.0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F472B6",
+    "#60A5FA",
+    "#FBBF24",
+    "#0B0615"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "confetti_gold",
+   "name": "金色花瓣",
+   "category": "庆典",
+   "effect": "confetti",
+   "fx": [
+    0.6,
+    0.7,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FDE68A",
+    "#F59E0B",
+    "#FCA5A5",
+    "#140805"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "stream_green",
+   "name": "数据流·绿",
+   "category": "数据流",
+   "effect": "datastream",
+   "fx": [
+    0.8,
+    0.8,
+    0.4,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#4ADE80",
+    "#22C55E",
+    "#BBF7D0",
+    "#020A04"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "stream_blue",
+   "name": "数据流·蓝",
+   "category": "数据流",
+   "effect": "datastream",
+   "fx": [
+    0.8,
+    0.8,
+    0.4,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#60A5FA",
+    "#38BDF8",
+    "#DBEAFE",
+    "#020611"
+   ],
+   "blend": "screen",
+   "note": ""
   }
  ]
 }

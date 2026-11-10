@@ -255,11 +255,58 @@ static bool swapchain_create_rtv(GfxSwapchain *s) {
     return SUCCEEDED(hr);
 }
 
+/* true when the monitor showing hwnd is an output of the adapter we render on */
+static bool monitor_on_render_adapter(HWND hwnd) {
+    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    IDXGIDevice *xd = NULL;
+    IDXGIAdapter *ad = NULL;
+    bool found = false;
+    if (SUCCEEDED(ID3D11Device_QueryInterface(g_gfx->dev, &IID_IDXGIDevice, (void **)&xd)) && SUCCEEDED(IDXGIDevice_GetAdapter(xd, &ad))) {
+        IDXGIOutput *out;
+        for (UINT i = 0; IDXGIAdapter_EnumOutputs(ad, i, &out) != DXGI_ERROR_NOT_FOUND; i++) {
+            DXGI_OUTPUT_DESC od;
+            if (SUCCEEDED(IDXGIOutput_GetDesc(out, &od)) && od.Monitor == mon) found = true;
+            IDXGIOutput_Release(out);
+        }
+    }
+    UW_SAFE_RELEASE(ad);
+    UW_SAFE_RELEASE(xd);
+    return found;
+}
+
+static bool gdi_targets(GfxSwapchain *s) {
+    UW_SAFE_RELEASE(s->rtv);
+    UW_SAFE_RELEASE(s->gdi_tex);
+    UW_SAFE_RELEASE(s->gdi_staging);
+    D3D11_TEXTURE2D_DESC td = { 0 };
+    td.Width = (UINT)s->w;
+    td.Height = (UINT)s->h;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    if (FAILED(ID3D11Device_CreateTexture2D(g_gfx->dev, &td, NULL, &s->gdi_tex))) return false;
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    if (FAILED(ID3D11Device_CreateTexture2D(g_gfx->dev, &td, NULL, &s->gdi_staging))) return false;
+    return SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_gfx->dev, (ID3D11Resource *)s->gdi_tex, NULL, &s->rtv));
+}
+
 bool gfx_swapchain_create(GfxSwapchain *s, HWND hwnd, int w, int h) {
     memset(s, 0, sizeof *s);
     s->hwnd = hwnd;
     s->w = UW_MAX(w, 1);
     s->h = UW_MAX(h, 1);
+    char mode[16] = { 0 };
+    GetEnvironmentVariableA("UW_PRESENT", mode, sizeof mode);
+    s->gdi = !_stricmp(mode, "gdi") || (_stricmp(mode, "dxgi") && !monitor_on_render_adapter(hwnd));
+    if (s->gdi) {
+        UW_LOGI("present: GDI (the display is not driven by the render GPU)");
+        return gdi_targets(s);
+    }
     s->tearing = g_gfx->tearing_supported;
     DXGI_SWAP_CHAIN_DESC1 d = { 0 };
     d.Width = (UINT)s->w;
@@ -287,6 +334,11 @@ bool gfx_swapchain_resize(GfxSwapchain *s, int w, int h) {
     h = UW_MAX(h, 1);
     if (w == s->w && h == s->h) return true;
     ID3D11DeviceContext_OMSetRenderTargets(g_gfx->ctx, 0, NULL, NULL);
+    if (s->gdi) {
+        s->w = w;
+        s->h = h;
+        return gdi_targets(s);
+    }
     UW_SAFE_RELEASE(s->rtv);
     HRESULT hr = IDXGISwapChain1_ResizeBuffers(s->sc, 0, (UINT)w, (UINT)h, DXGI_FORMAT_UNKNOWN,
                                                s->tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
@@ -296,7 +348,33 @@ bool gfx_swapchain_resize(GfxSwapchain *s, int w, int h) {
     return swapchain_create_rtv(s);
 }
 
+static void gdi_present(GfxSwapchain *s, bool vsync) {
+    ID3D11DeviceContext_CopyResource(g_gfx->ctx, (ID3D11Resource *)s->gdi_staging, (ID3D11Resource *)s->gdi_tex);
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (SUCCEEDED(ID3D11DeviceContext_Map(g_gfx->ctx, (ID3D11Resource *)s->gdi_staging, 0, D3D11_MAP_READ, 0, &m))) {
+        BITMAPINFO bi;
+        memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = (LONG)(m.RowPitch / 4);   /* pitch-wide rows; only w columns are drawn */
+        bi.bmiHeader.biHeight = -s->h;                    /* top-down */
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        HDC dc = GetDC(s->hwnd);
+        SetDIBitsToDevice(dc, 0, 0, (DWORD)s->w, (DWORD)s->h, 0, 0, 0, (UINT)s->h, m.pData, &bi, DIB_RGB_COLORS);
+        ReleaseDC(s->hwnd, dc);
+        ID3D11DeviceContext_Unmap(g_gfx->ctx, (ID3D11Resource *)s->gdi_staging, 0);
+    }
+    if (vsync) {
+        /* no swap chain to pace us: cap at ~60 fps */
+        f64 now = uw_time_now(), wait = 1.0 / 60.0 - (now - s->gdi_last);
+        if (wait > 0.001) Sleep((DWORD)(wait * 1000));
+        s->gdi_last = uw_time_now();
+    }
+}
+
 void gfx_swapchain_present(GfxSwapchain *s, bool vsync) {
+    if (s->gdi) { gdi_present(s, vsync); return; }
     UINT flags = (!vsync && s->tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT hr = IDXGISwapChain1_Present(s->sc, vsync ? 1 : 0, flags);
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
@@ -304,6 +382,8 @@ void gfx_swapchain_present(GfxSwapchain *s, bool vsync) {
 }
 
 void gfx_swapchain_release(GfxSwapchain *s) {
+    UW_SAFE_RELEASE(s->gdi_tex);
+    UW_SAFE_RELEASE(s->gdi_staging);
     UW_SAFE_RELEASE(s->rtv);
     UW_SAFE_RELEASE(s->sc);
 }
@@ -409,4 +489,85 @@ bool gfx_readback_rgba8(GfxTarget *t, u8 *out) {
     }
     ID3D11Texture2D_Release(staging);
     return ok;
+}
+
+/* ---- GPU timer ---------------------------------------------------------------------------------------------- */
+f64 gfx_timer_poll(GfxTimer *t) {
+    if (!g_gfx) return -1;
+    if (t->ms == 0 && !t->dj[0]) t->ms = -1;
+    for (int k = 0; k < GFX_TIMER_RING; k++) {
+        if (!t->busy[k]) continue;
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
+        UINT64 ta, tb;
+        if (ID3D11DeviceContext_GetData(g_gfx->ctx, (ID3D11Asynchronous *)t->dj[k], &dj, sizeof dj, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
+        if (ID3D11DeviceContext_GetData(g_gfx->ctx, (ID3D11Asynchronous *)t->a[k], &ta, sizeof ta, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
+        if (ID3D11DeviceContext_GetData(g_gfx->ctx, (ID3D11Asynchronous *)t->b[k], &tb, sizeof tb, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
+        t->busy[k] = false;
+        if (!dj.Disjoint && dj.Frequency && tb >= ta) t->ms = (f64)(tb - ta) * 1000.0 / (f64)dj.Frequency;
+    }
+    return t->ms;
+}
+
+void gfx_timer_begin(GfxTimer *t) {
+    t->active = -1;
+    if (!g_gfx) return;
+    gfx_timer_poll(t);
+    int i = t->head;
+    if (t->busy[i]) return;                       /* GPU is behind: skip measuring this frame */
+    if (!t->dj[i]) {
+        D3D11_QUERY_DESC qd = { D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt = { D3D11_QUERY_TIMESTAMP, 0 };
+        if (FAILED(ID3D11Device_CreateQuery(g_gfx->dev, &qd, &t->dj[i])) || FAILED(ID3D11Device_CreateQuery(g_gfx->dev, &qt, &t->a[i])) ||
+            FAILED(ID3D11Device_CreateQuery(g_gfx->dev, &qt, &t->b[i]))) return;
+    }
+    ID3D11DeviceContext_Begin(g_gfx->ctx, (ID3D11Asynchronous *)t->dj[i]);
+    ID3D11DeviceContext_End(g_gfx->ctx, (ID3D11Asynchronous *)t->a[i]);
+    t->active = i;
+}
+
+void gfx_timer_end(GfxTimer *t) {
+    if (!g_gfx || t->active < 0) return;
+    int i = t->active;
+    ID3D11DeviceContext_End(g_gfx->ctx, (ID3D11Asynchronous *)t->b[i]);
+    ID3D11DeviceContext_End(g_gfx->ctx, (ID3D11Asynchronous *)t->dj[i]);
+    t->busy[i] = true;
+    t->head = (i + 1) % GFX_TIMER_RING;
+    t->active = -1;
+}
+
+void gfx_timer_release(GfxTimer *t) {
+    for (int i = 0; i < GFX_TIMER_RING; i++) {
+        if (t->dj[i]) ID3D11Query_Release(t->dj[i]);
+        if (t->a[i]) ID3D11Query_Release(t->a[i]);
+        if (t->b[i]) ID3D11Query_Release(t->b[i]);
+    }
+    memset(t, 0, sizeof *t);
+}
+
+f64 gfx_gpu_memory_mb(void) {
+    if (!g_gfx) return -1;
+    IDXGIDevice *dd = NULL;
+    IDXGIAdapter *ad = NULL;
+    IDXGIAdapter3 *a3 = NULL;
+    f64 mb = -1;
+    if (SUCCEEDED(ID3D11Device_QueryInterface(g_gfx->dev, &IID_IDXGIDevice, (void **)&dd)) && SUCCEEDED(IDXGIDevice_GetAdapter(dd, &ad)) &&
+        SUCCEEDED(IDXGIAdapter_QueryInterface(ad, &IID_IDXGIAdapter3, (void **)&a3))) {
+        DXGI_QUERY_VIDEO_MEMORY_INFO mi;
+        if (SUCCEEDED(IDXGIAdapter3_QueryVideoMemoryInfo(a3, 0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mi))) mb = (f64)mi.CurrentUsage / (1024.0 * 1024.0);
+    }
+    if (a3) IDXGIAdapter3_Release(a3);
+    if (ad) IDXGIAdapter_Release(ad);
+    if (dd) IDXGIDevice_Release(dd);
+    return mb;
+}
+
+void gfx_finish(void) {
+    if (!g_gfx) return;
+    D3D11_QUERY_DESC qd = { D3D11_QUERY_EVENT, 0 };
+    ID3D11Query *q = NULL;
+    if (FAILED(ID3D11Device_CreateQuery(g_gfx->dev, &qd, &q))) return;
+    ID3D11DeviceContext_End(g_gfx->ctx, (ID3D11Asynchronous *)q);
+    ID3D11DeviceContext_Flush(g_gfx->ctx);
+    BOOL done = FALSE;
+    while (ID3D11DeviceContext_GetData(g_gfx->ctx, (ID3D11Asynchronous *)q, &done, sizeof done, 0) == S_FALSE) Sleep(0);
+    ID3D11Query_Release(q);
 }

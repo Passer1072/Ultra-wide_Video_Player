@@ -33,7 +33,19 @@ bool  template_find(const char *name_or_id, UwTemplateInfo *out);
 /* Maps a resolved file path (or the special "$logo") to an asset ID in the target project. */
 typedef bool (*TplAssetResolver)(void *user, const char *path, UwAssetType type, UwId out_id);
 
+typedef struct TplApplyReport {
+    u32  applied, skipped;     /* region bits; skipped = custom / locked regions */
+    int  carried;              /* user texts / pictures placed into the new template */
+    char unplaced[200];        /* user content the new template has no slot for ("左墙标题、右墙副标题") */
+} TplApplyReport;
+
 bool  template_apply_file(UwProject *p, const char *path, TplAssetResolver resolve, void *user, char *err, size_t errn);
+/* region_mask: bit per UwWallId to apply only those regions (0 = all, plus wall link and centre fill).
+   Regions in custom / locked mode are left alone. In follow regions the template's layers are replaced, the
+   user's own layers stay, and the user's text / pictures move into the new template's slots of the same role. */
+bool  template_apply_file_ex(UwProject *p, const char *path, u32 region_mask, TplAssetResolver resolve, void *user,
+                             TplApplyReport *rep, char *err, size_t errn);
+const char *template_role_label(const char *role);   /* "title" -> "标题" */
 bool  template_save_from_project(const UwProject *p, const char *name, const char *category, const char *desc,
                                  char *out_path, size_t n, char *err, size_t errn);
 bool  template_delete(const char *path);

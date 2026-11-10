@@ -16,6 +16,10 @@ typedef struct LayerEval {
 
 /* iteration: playlist loop index (entrance animations of whole-timeline layers play only on iteration 0). */
 void anim_eval(const UwProject *p, const UwLayer *l, f64 t, i64 iteration, LayerEval *out);
+/* Clock for loop animations and procedural effects (< 0: use the timeline time). The compositor sets it to
+   a time that keeps running through playlist loops, so side-wall motion never jumps when the video restarts. */
+void anim_set_free_time(f64 t);
+f64  anim_free_time(f64 timeline_t);
 f32  anim_ease(UwEase e, f32 t);
 f32  anim_key_value(const UwKey *keys, f64 t, f32 fallback);
 

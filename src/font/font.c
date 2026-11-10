@@ -79,7 +79,11 @@ int font_add_style(const char *const *paths, int count) {
 }
 
 static int add_style_faces(const int *faces, int n, const char *key) {
-    if (g_nstyles >= FONT_MAX_STYLES) return 0;
+    if (g_nstyles >= FONT_MAX_STYLES) {
+        static bool warned;
+        if (!warned) { warned = true; UW_LOGW("font: style table full (%d), falling back to the default font", FONT_MAX_STYLES); }
+        return 0;
+    }
     Style *s = &g_styles[g_nstyles];
     memset(s, 0, sizeof *s);
     for (int i = 0; i < n && i < 4; i++) if (faces[i] >= 0) s->faces[s->nfaces++] = faces[i];

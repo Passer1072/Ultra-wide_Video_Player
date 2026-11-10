@@ -1,5 +1,6 @@
 #include "api.h"
 #include "../app/editor.h"
+#include "../project/project_json.h"
 
 static ApiCmd *g_cmds;   /* vec */
 
@@ -45,6 +46,31 @@ bool api_fail(ApiCall *c, const char *fmt, ...) {
 }
 
 /* ---- execution ------------------------------------------------------------------------------ */
+/* A changing command aimed at a locked region (by wall / target / zone, or a layer id inside it) is refused
+   before it runs. set_region_mode is how the region gets unlocked. */
+static int locked_target(const char *name, yyjson_val *args) {
+    if (!E || !args || !strcmp(name, "set_region_mode")) return -1;
+    static const char *keys[] = { "wall", "target", "zone", "region" };
+    for (size_t i = 0; i < UW_ARRAY_COUNT(keys); i++) {
+        int w = wall_from_name(yyjson_get_str(yyjson_obj_get(args, keys[i])));
+        if (w >= 0 && E->proj->walls[w].mode == UW_REGION_LOCKED) return w;
+    }
+    static const char *idk[] = { "id", "layer_id" };
+    for (size_t i = 0; i < UW_ARRAY_COUNT(idk); i++) {
+        UwWallId w;
+        const char *id = yyjson_get_str(yyjson_obj_get(args, idk[i]));
+        if (id && project_find_layer(E->proj, id, &w, NULL) && E->proj->walls[w].mode == UW_REGION_LOCKED) return (int)w;
+    }
+    yyjson_val *ids = yyjson_obj_get(args, "ids");
+    size_t k, n;
+    yyjson_val *v;
+    yyjson_arr_foreach(ids, k, n, v) {
+        UwWallId w;
+        if (project_find_layer(E->proj, yyjson_get_str(v), &w, NULL) && E->proj->walls[w].mode == UW_REGION_LOCKED) return (int)w;
+    }
+    return -1;
+}
+
 bool api_exec(const char *name, yyjson_val *args, yyjson_mut_doc *doc, yyjson_mut_val **result, char *err, size_t errn) {
     api_init();
     const ApiCmd *cmd = api_find(name);
@@ -57,6 +83,12 @@ bool api_exec(const char *name, yyjson_val *args, yyjson_mut_doc *doc, yyjson_mu
     if (!cmd) { snprintf(err, errn, "未知命令: %s", name); return false; }
     if (!E) { snprintf(err, errn, "编辑器未运行"); return false; }
     bool mutating = !(cmd->flags & API_READ);
+    int lw = mutating ? locked_target(name, c.args) : -1;
+    if (lw >= 0) {
+        snprintf(err, errn, "「%s」已锁定（锁定后换模板和编辑都不会改变它）。需要修改时请先征得用户同意，再用 set_region_mode 改为 custom 或 follow。",
+                 project_wall_name((UwWallId)lw));
+        return false;
+    }
     if (mutating && E->ai_txn == 0) editor_commit();      /* own undo step */
     bool ok = cmd->fn(&c);
     if (mutating && E->ai_txn == 0) editor_commit();

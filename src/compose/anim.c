@@ -53,6 +53,10 @@ static void apply_entrance(UwAnimIn a, f32 p, bool exiting, const UwLayer *l, La
     }
 }
 
+static f64 g_free_t = -1;
+void anim_set_free_time(f64 t) { g_free_t = t; }
+f64  anim_free_time(f64 timeline_t) { return g_free_t >= 0 ? g_free_t : timeline_t; }
+
 void anim_eval(const UwProject *p, const UwLayer *l, f64 t, i64 iteration, LayerEval *o) {
     memset(o, 0, sizeof *o);
     o->reveal = -1;
@@ -92,19 +96,18 @@ void anim_eval(const UwProject *p, const UwLayer *l, f64 t, i64 iteration, Layer
         if (rem < l->out_dur) apply_entrance(l->anim_out, (f32)(rem / l->out_dur), true, l, o);
     }
     /* loops (absolute time keeps motion continuous across clip boundaries) */
-    f32 sp = l->loop_speed, am = l->loop_amount;
-    f32 tt = (f32)fmod(t, 3600.0);
+    /* phases in double precision on the free clock: smooth for days of kiosk playback, no jump at video loops */
+    f64 sp = l->loop_speed, am = l->loop_amount, ft = anim_free_time(t);
     switch (l->loop) {
-    case UW_LOOP_FLOAT: o->y += sinf(tt * sp * 1.3f) * am * 24.0f; break;
-    case UW_LOOP_BREATHE: o->scale *= 1.0f + sinf(tt * sp * 1.6f) * am * 0.06f; break;
-    case UW_LOOP_PULSE: o->opacity *= 1.0f - am * 0.45f * (0.5f + 0.5f * sinf(tt * sp * 2.2f)); break;
-    case UW_LOOP_SWAY: o->rotation += sinf(tt * sp * 1.1f) * am * 5.0f; break;
-    case UW_LOOP_ROTATE: o->rotation += (f32)fmod(t * sp * 36.0 * (0.2 + am), 360.0); break;
-    case UW_LOOP_MARQUEE: o->marquee = (f32)fmod(t * sp * 140.0, 1e6); break;
+    case UW_LOOP_FLOAT: o->y += (f32)(sin(ft * sp * 1.3) * am * 24.0); break;
+    case UW_LOOP_BREATHE: o->scale *= (f32)(1.0 + sin(ft * sp * 1.6) * am * 0.06); break;
+    case UW_LOOP_PULSE: o->opacity *= (f32)(1.0 - am * 0.45 * (0.5 + 0.5 * sin(ft * sp * 2.2))); break;
+    case UW_LOOP_SWAY: o->rotation += (f32)(sin(ft * sp * 1.1) * am * 5.0); break;
+    case UW_LOOP_ROTATE: o->rotation += (f32)fmod(ft * sp * 36.0 * (0.2 + am), 360.0); break;
+    case UW_LOOP_MARQUEE: o->marquee = (f32)fmod(ft * sp * 140.0, 1e6); break;
     case UW_LOOP_SHINE: {
-        f32 period = 3.2f / UW_MAX(sp, 0.05f);
-        f32 ph = (f32)fmod(t, period) / period;
-        o->shine = ph * 1.6f - 0.3f;
+        f64 period = 3.2 / UW_MAX(sp, 0.05);
+        o->shine = (f32)(fmod(ft, period) / period * 1.6 - 0.3);
         break;
     }
     default: break;

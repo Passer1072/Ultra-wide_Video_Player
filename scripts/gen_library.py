@@ -623,6 +623,27 @@ EFFECTS = [
     fx('dots_matrix', '矩阵波动', '点阵', 'dot_grid', [0.9, 1.4, 0.4, 1.0], ['#4ADE80', '#22C55E', '#86EFAC', '#020A04']),
     fx('dots_gold', '金色点阵', '点阵', 'dot_grid', [0.5, 0.9, 0.6, 0.8], ['#FBBF24', '#F59E0B', '#FDE68A', '#0A0603']),
     fx('dots_mono', '极简点阵', '点阵', 'dot_grid', [0.3, 0.6, 0.4, 0.5], ['#E5E7EB', '#9CA3AF', '#FFFFFF', '#111111']),
+    # ---- more procedural effects (parameters: speed, density, size, intensity)
+    fx('stars_warp_blue', '星际穿越·蓝', '星空', 'starfield', [0.8, 0.7, 0.5, 0.9], ['#93C5FD', '#E0F2FE', '#FFFFFF', '#020617']),
+    fx('stars_warp_gold', '星际穿越·金', '星空', 'starfield', [0.6, 0.6, 0.5, 0.9], ['#FDE68A', '#FBBF24', '#FFFFFF', '#0A0603']),
+    fx('plexus_tech', '粒子连线·科技蓝', '连线', 'plexus', [0.5, 0.8, 0.5, 0.8], ['#38BDF8', '#22D3EE', '#E0F2FE', '#030814']),
+    fx('plexus_green', '粒子连线·数据绿', '连线', 'plexus', [0.5, 0.9, 0.4, 0.8], ['#4ADE80', '#86EFAC', '#ECFDF5', '#02100A']),
+    fx('ribbons_violet', '流光丝带·蓝紫', '丝带', 'waves', [0.5, 0.6, 0.6, 0.9], ['#6366F1', '#A78BFA', '#22D3EE', '#07051A']),
+    fx('ribbons_fire', '流光丝带·金红', '丝带', 'waves', [0.5, 0.6, 0.6, 0.9], ['#F59E0B', '#EF4444', '#FDE68A', '#140503']),
+    fx('smoke_indigo', '烟雾云海·靛蓝', '烟雾', 'smoke', [0.3, 0.6, 0.8, 0.8], ['#1E3A8A', '#3B82F6', '#93C5FD', '#020617']),
+    fx('smoke_warm', '烟雾云海·暖金', '烟雾', 'smoke', [0.3, 0.6, 0.8, 0.8], ['#92400E', '#F59E0B', '#FDE68A', '#0C0603']),
+    fx('rays_gold', '圣光光束·金', '光束', 'rays', [0.35, 0.7, 0.6, 0.9], ['#FDE68A', '#F59E0B', '#FFFFFF', '#0A0603']),
+    fx('rays_ice', '圣光光束·冰蓝', '光束', 'rays', [0.35, 0.7, 0.6, 0.9], ['#BAE6FD', '#60A5FA', '#FFFFFF', '#030814']),
+    fx('grid_cyan', '科技网格·青', '网格', 'grid', [0.5, 0.6, 0.5, 0.9], ['#22D3EE', '#38BDF8', '#0EA5E9', '#020611']),
+    fx('grid_violet', '科技网格·紫', '网格', 'grid', [0.5, 0.6, 0.5, 0.9], ['#A855F7', '#E879F9', '#6366F1', '#07030F']),
+    fx('ripple_sea', '水波涟漪·海蓝', '水波', 'ripple', [0.5, 0.6, 0.6, 0.9], ['#38BDF8', '#7DD3FC', '#E0F2FE', '#06223A']),
+    fx('ripple_sakura', '水波涟漪·樱粉', '水波', 'ripple', [0.45, 0.6, 0.6, 0.8], ['#F9A8D4', '#FBCFE8', '#FFFFFF', '#1A0814']),
+    fx('hex_cyan', '六边形脉冲·青', '蜂巢', 'hexgrid', [0.6, 0.6, 0.5, 0.9], ['#22D3EE', '#67E8F9', '#0EA5E9', '#020B10']),
+    fx('hex_amber', '六边形脉冲·琥珀', '蜂巢', 'hexgrid', [0.6, 0.6, 0.5, 0.9], ['#F59E0B', '#FCD34D', '#EA580C', '#0C0603']),
+    fx('confetti_party', '彩纸庆典', '庆典', 'confetti', [0.8, 0.8, 0.5, 1.0], ['#F472B6', '#60A5FA', '#FBBF24', '#0B0615']),
+    fx('confetti_gold', '金色花瓣', '庆典', 'confetti', [0.6, 0.7, 0.5, 0.9], ['#FDE68A', '#F59E0B', '#FCA5A5', '#140805']),
+    fx('stream_green', '数据流·绿', '数据流', 'datastream', [0.8, 0.8, 0.4, 0.9], ['#4ADE80', '#22C55E', '#BBF7D0', '#020A04']),
+    fx('stream_blue', '数据流·蓝', '数据流', 'datastream', [0.8, 0.8, 0.4, 0.9], ['#60A5FA', '#38BDF8', '#DBEAFE', '#020611']),
 ]
 
 
@@ -646,6 +667,12 @@ MOTIONS = [
     mo('float_only', '持续漂浮', '无入场，持续上下漂浮', 'none', 0.0, 'float', 0.5, 0.45, icon='cloud'),
     mo('cinematic', '电影感', '长时间模糊淡入，沉稳大气', 'blur', 2.0, 'none', icon='clapperboard'),
     mo('in_out', '入场 + 出场', '淡入上滑入场，结束前淡出', 'slide_up', 1.0, 'none', exit_='fade', out_dur=0.8, icon='arrow_up_down'),
+    mo('rise_shine', '上滑 + 扫光', '上滑入场，之后周期扫光，适合主标题', 'slide_up', 1.1, 'shine', 0.7, 0.6, icon='zap'),
+    mo('zoom_breathe', '放大 + 呼吸', '缓缓放大出现，之后轻微呼吸', 'zoom', 1.2, 'breathe', 0.5, 0.3, icon='heart_pulse'),
+    mo('blur_float', '模糊淡入 + 漂浮', '模糊淡入，持续轻轻漂浮，沉稳大气', 'blur', 1.6, 'float', 0.4, 0.35, icon='cloud'),
+    mo('left_sway', '左滑入 + 轻摇', '从左侧滑入，停留后轻摇', 'slide_left', 1.0, 'sway', 0.5, 0.3, icon='waves'),
+    mo('pop_pulse', '弹出 + 脉动', '快速放大弹出，之后明暗脉动，吸引注意', 'zoom', 0.6, 'pulse', 0.9, 0.5, icon='activity'),
+    mo('type_shine', '打字机 + 扫光', '逐字打出，完成后扫光', 'typewriter', 2.0, 'shine', 0.6, 0.5, icon='keyboard'),
     mo('still', '静止（清除动画）', '去掉所有动画', 'none', 0.0, 'none', icon='circle_slash'),
 ]
 
@@ -688,6 +715,12 @@ TEXTSTYLES = [
     ts('en_scifi', 'SCI-FI 未来感', '英文', 'Orbitron', 800, '#E0FFFF', shadow=24, shadow_color='#22D3EECC', spacing=10, sample='FUTURE TECH', english=True),
     ts('en_serif', 'Elegant 衬线', '英文', 'Playfair Display', 700, '#FFFFFF', spacing=4, shadow=10, shadow_color='#00000080', dy=3, sample='Welcome', english=True),
     ts('subtitle_caps', 'WELCOME 副标题', '英文', 'Inter', 500, '#FFFFFFB3', spacing=16, size=44, sample='WELCOME TO THE EXHIBITION HALL', english=True),
+    ts('holo_blue', '全息蓝紫', '渐变', 'Noto Sans SC', 800, '#A5F3FC', gradient='#A78BFA', shadow=26, shadow_color='#6366F1CC', spacing=6, loop='shine'),
+    ts('ember_fire', '烈焰渐变', '渐变', 'Noto Sans SC', 900, '#FEF08A', gradient='#EF4444', shadow=18, shadow_color='#7F1D1D99', dy=5, spacing=4),
+    ts('emerald_grad', '翡翠渐变', '渐变', 'Noto Sans SC', 800, '#D1FAE5', gradient='#10B981', shadow=14, shadow_color='#06402B99', dy=4, spacing=6),
+    ts('candy_pop', '糖果描边', '创意标题', 'ZCOOL QingKe HuangYou', 400, '#FFFFFF', gradient='#FBCFE8', stroke=7, stroke_color='#DB2777', shadow=14, shadow_color='#83184399', dy=7),
+    ts('en_orbitron_gold', 'ORBITRON 金', '英文', 'Orbitron', 800, '#FEF3C7', gradient='#F59E0B', shadow=20, shadow_color='#B4530999', spacing=10, sample='NEW ERA', english=True),
+    ts('en_cinzel_white', 'CINZEL 白金', '英文', 'Cinzel', 600, '#FFFFFF', gradient='#E5E7EB', spacing=20, shadow=10, shadow_color='#00000080', dy=3, sample='GRAND GALA', english=True),
 ]
 
 

@@ -1,0 +1,304 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "舞台聚光 · 发布盛典",
+ "category": "节庆活动",
+ "description": "金色圣光光束与烟雾云海，鎏金大标题配海报英文，两侧区域是紫色烟雾竖排字，适合发布会、颁奖、开幕。",
+ "palette": [
+  "#F59E0B",
+  "#FDE68A",
+  "#7C3AED",
+  "#06030C"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "rays",
+    "fx": [
+     0.35,
+     0.7,
+     0.6,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#F59E0B",
+     "#FFFFFF",
+     "#06030C"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 300,
+     "w": 220,
+     "h": 220,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 0.9,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0,
+     "role": "logo"
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 590,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.2,
+     "loop": "shine",
+     "loop_speed": 0.5,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "盛大开幕",
+      "font": "Noto Sans SC",
+      "size": 140,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#E0A93B"
+     },
+     "role": "title"
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 740,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "GRAND OPENING",
+      "font": "Bebas Neue",
+      "size": 56,
+      "weight": 400,
+      "color": "#FFFFFFCC",
+      "letter_spacing": 22,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "rays",
+    "fx": [
+     0.35,
+     0.7,
+     0.6,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#F59E0B",
+     "#FFFFFF",
+     "#06030C"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "共创 · 共享 · 共赢",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#E0A93B"
+     },
+     "role": "subtitle"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "smoke",
+    "fx": [
+     0.3,
+     0.6,
+     0.8,
+     0.7,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#4C1D95",
+     "#7C3AED",
+     "#C4B5FD",
+     "#05030A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "星光璀璨",
+     "x": 480,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "星光璀璨",
+      "font": "Noto Sans SC",
+      "size": 110,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#E9D5FF"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "smoke",
+    "fx": [
+     0.3,
+     0.6,
+     0.8,
+     0.7,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#4C1D95",
+     "#7C3AED",
+     "#C4B5FD",
+     "#05030A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "共襄盛举",
+     "x": 480,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "共襄盛举",
+      "font": "Noto Sans SC",
+      "size": 110,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#E9D5FF"
+     },
+     "role": "title"
+    }
+   ]
+  }
+ }
+}

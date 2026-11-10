@@ -1,4 +1,6 @@
 #include "template.h"
+#include <ctype.h>
+#include <math.h>
 #include "project_json.h"
 #include "refl.h"
 #include "venue.h"
@@ -195,6 +197,97 @@ static bool resolve_ref(const char *ref, yyjson_val *embedded, u32 tpl_hash, cha
 static u32 fnv(const char *s) { u32 h = 2166136261u; for (; *s; s++) h = (h ^ (u8)*s) * 16777619u; return h; }
 
 bool template_apply_file(UwProject *p, const char *path, TplAssetResolver resolve, void *user, char *err, size_t errn) {
+    return template_apply_file_ex(p, path, 0, resolve, user, NULL, err, errn);
+}
+
+const char *template_role_label(const char *role) {
+    static const char *map[][2] = { { "title", "标题" }, { "subtitle", "副标题" }, { "english", "英文" }, { "slogan", "标语" }, { "body", "正文" },
+                                    { "logo", "Logo" }, { "date", "日期" }, { "caption", "说明文字" } };
+    if (!role || !role[0]) return "";
+    for (size_t i = 0; i < UW_ARRAY_COUNT(map); i++) if (!strcmp(role, map[i][0])) return map[i][1];
+    static char buf[48];
+    int sn;
+    if (sscanf(role, "stat%d", &sn) == 1) { snprintf(buf, sizeof buf, strstr(role, "_label") ? "数据 %d 说明" : "数据 %d", sn); return buf; }
+    if (!strncmp(role, "text", 4)) { snprintf(buf, sizeof buf, "文字 %s", role + 4); return buf; }
+    if (!strncmp(role, "image", 5)) { snprintf(buf, sizeof buf, "图片 %s", role + 5); return buf; }
+    return role;
+}
+
+/* Templates without explicit roles (user templates): short numbers ("100+", "98%") are stats with the small
+   text under them as their label; of the rest the biggest text is the title, a Latin-only line under a Chinese
+   title is "english", the next one the subtitle, then text3...; the $logo picture is "logo", other pictures
+   image1... Decorations (shapes, effects) have no role. Explicit "role" fields in the template win. */
+static const char *ui_stat_role(int n) { static char b[16]; snprintf(b, sizeof b, "stat%d", n); return b; }
+static int utf8_chars(const char *s) { int n = 0; for (; *s; s++) if (((u8)*s & 0xC0) != 0x80) n++; return n; }
+static bool numeric_text(const char *s) {
+    bool digit = false;
+    for (const char *p = s; *p; p++) if (*p >= '0' && *p <= '9') digit = true;
+    return digit && utf8_chars(s) <= 7;
+}
+static bool latin_text(const char *s) {
+    bool letter = false;
+    for (const u8 *p = (const u8 *)s; *p; p++) { if (*p >= 0x80) return false; if (isalpha(*p)) letter = true; }
+    return letter;
+}
+static bool role_used(const UwLayer *ls, size_t n, const char *r) {
+    for (size_t i = 0; i < n; i++) if (!strcmp(ls[i].role, r)) return true;
+    return false;
+}
+
+static void auto_roles(UwLayer *ls, size_t n, const bool *is_logo) {
+    int stats[32], ns = 0, rest[128], nr = 0, ni = 0;
+    for (size_t i = 0; i < n; i++) {
+        UwLayer *l = &ls[i];
+        if (l->type != UW_LAYER_TEXT || l->role[0] || !l->text.text) continue;
+        if (numeric_text(l->text.text) && ns < 32) stats[ns++] = (int)i;
+        else if (nr < 128) rest[nr++] = (int)i;
+    }
+    /* stats left to right, top to bottom */
+    for (int a = 0; a < ns; a++)
+        for (int b = a + 1; b < ns; b++) {
+            const UwLayer *A = &ls[stats[a]], *B = &ls[stats[b]];
+            if (B->y < A->y - 40 || (fabsf(B->y - A->y) <= 40 && B->x < A->x)) { int t = stats[a]; stats[a] = stats[b]; stats[b] = t; }
+        }
+    for (int a = 0; a < ns; a++) {
+        UwLayer *st = &ls[stats[a]];
+        if (!role_used(ls, n, ui_stat_role(a + 1))) snprintf(st->role, UW_ID_LEN, "%s", ui_stat_role(a + 1));
+        for (int r = 0; r < nr; r++) {   /* its label: a smaller text right under it */
+            UwLayer *lb = &ls[rest[r]];
+            if (lb->role[0] || fabsf(lb->x - st->x) > 200 || lb->y <= st->y || lb->y - st->y > 220 || lb->text.size >= st->text.size) continue;
+            snprintf(lb->role, UW_ID_LEN, "%s_label", st->role);
+            break;
+        }
+    }
+    int order[128], nt = 0;
+    for (int r = 0; r < nr; r++) if (!ls[rest[r]].role[0]) order[nt++] = rest[r];
+    for (int a = 0; a < nt; a++)
+        for (int b = a + 1; b < nt; b++) {
+            const UwLayer *A = &ls[order[a]], *B = &ls[order[b]];
+            if (B->text.size * B->scale > A->text.size * A->scale) { int t = order[a]; order[a] = order[b]; order[b] = t; }
+        }
+    int k = 3;
+    for (int a = 0; a < nt; a++) {
+        UwLayer *l = &ls[order[a]];
+        bool title_cjk = false;
+        for (size_t i = 0; i < n; i++) if (!strcmp(ls[i].role, "title") && ls[i].text.text && !latin_text(ls[i].text.text)) title_cjk = true;
+        if (!role_used(ls, n, "title")) snprintf(l->role, UW_ID_LEN, "title");
+        else if (title_cjk && latin_text(l->text.text) && !role_used(ls, n, "english")) snprintf(l->role, UW_ID_LEN, "english");
+        else if (!role_used(ls, n, "subtitle")) snprintf(l->role, UW_ID_LEN, "subtitle");
+        else snprintf(l->role, UW_ID_LEN, "text%d", k++);
+    }
+    for (size_t i = 0; i < n; i++) {
+        UwLayer *l = &ls[i];
+        if ((l->type != UW_LAYER_IMAGE && l->type != UW_LAYER_VIDEO) || l->role[0]) continue;
+        if (is_logo[i] && !role_used(ls, n, "logo")) snprintf(l->role, UW_ID_LEN, "logo");
+        else snprintf(l->role, UW_ID_LEN, "image%d", ++ni);
+    }
+}
+
+bool template_apply_file_ex(UwProject *p, const char *path, u32 region_mask, TplAssetResolver resolve, void *user,
+                            TplApplyReport *rep, char *err, size_t errn) {
+    TplApplyReport dummy;
+    if (!rep) rep = &dummy;
+    memset(rep, 0, sizeof *rep);
     void *data;
     size_t size;
     if (!uw_read_file(path, &data, &size)) { snprintf(err, errn, "无法读取模板文件"); return false; }
@@ -205,18 +298,23 @@ bool template_apply_file(UwProject *p, const char *path, TplAssetResolver resolv
     if (!yyjson_is_obj(regions)) { if (d) yyjson_doc_free(d); snprintf(err, errn, "不是有效的模板文件"); return false; }
     yyjson_val *embedded = yyjson_obj_get(r, "embedded");
     u32 h = fnv(path) ^ (u32)size;
+    const char *tpl_name = yyjson_get_str(yyjson_obj_get(r, "name"));
 
-    const char *link = yyjson_get_str(yyjson_obj_get(r, "wall_link"));
-    int lk = link ? refl_enum_parse(ENUM_LINK, 3, link) : 0;
-    p->wall_link = (UwWallLink)(lk < 0 ? 0 : lk);
-    yyjson_val *fill = yyjson_obj_get(r, "fill");
-    if (yyjson_is_obj(fill)) refl_from_json(&REFL_FILL, &p->fill, fill, NULL, 0);
+    if (!region_mask) {   /* whole template: also the wall link and the centre fill */
+        const char *link = yyjson_get_str(yyjson_obj_get(r, "wall_link"));
+        int lk = link ? refl_enum_parse(ENUM_LINK, 3, link) : 0;
+        p->wall_link = (UwWallLink)(lk < 0 ? 0 : lk);
+        yyjson_val *fill = yyjson_obj_get(r, "fill");
+        if (yyjson_is_obj(fill)) refl_from_json(&REFL_FILL, &p->fill, fill, NULL, 0);
+    }
 
     size_t ri, rn;
     yyjson_val *rk, *rv;
     yyjson_obj_foreach(regions, ri, rn, rk, rv) {
         int w = wall_from_name(yyjson_get_str(rk));
-        if (w < 0) continue;
+        if (w < 0 || (region_mask && !(region_mask & (1u << w)))) continue;
+        if (p->walls[w].mode != UW_REGION_FOLLOW) { rep->skipped |= 1u << w; continue; }
+        rep->applied |= 1u << w;
         UwRect cur = project_wall_rect(p, (UwWallId)w);
         yyjson_val *ref = yyjson_obj_get(rv, "ref");
         f32 rw = yyjson_is_arr(ref) ? (f32)yyjson_get_num(yyjson_arr_get(ref, 0)) : cur.w;
@@ -237,11 +335,30 @@ bool template_apply_file(UwProject *p, const char *path, TplAssetResolver resolv
             }
             if ((wall->bg.type == UW_BG_IMAGE || wall->bg.type == UW_BG_VIDEO) && !wall->bg.asset[0]) wall->bg.type = UW_BG_GRADIENT;
         }
+        snprintf(wall->tpl_name, sizeof wall->tpl_name, "%s", tpl_name ? tpl_name : "");
         yyjson_val *layers = yyjson_obj_get(rv, "layers");
         if (!yyjson_is_arr(layers)) continue;
-        for (size_t i = 0; i < uw_vec_len(wall->layers); i++) project_layer_free(&wall->layers[i]);
+        /* 1. what the user wrote into the old template's slots is remembered per role */
+        for (size_t i = 0; i < uw_vec_len(wall->layers); i++) {
+            UwLayer *ol = &wall->layers[i];
+            if (!ol->from_template || !ol->role[0] || project_layer_content_sig(ol) == ol->tpl_sig) continue;
+            if (ol->type == UW_LAYER_TEXT) project_role_content_set(wall, ol->role, ol->text.text ? ol->text.text : "", NULL);
+            else if (ol->type == UW_LAYER_IMAGE || ol->type == UW_LAYER_VIDEO) project_role_content_set(wall, ol->role, NULL, ol->asset);
+        }
+        /* 2. template layers go, the user's own layers stay (on top of the new template) */
+        UwLayer *keep = NULL;
+        for (size_t i = 0; i < uw_vec_len(wall->layers); i++) {
+            if (wall->layers[i].from_template) project_layer_free(&wall->layers[i]);
+            else uw_vec_push(keep, wall->layers[i]);
+        }
         uw_vec_clear(wall->layers);
-        if (cur.w < 1) continue;
+        if (cur.w < 1) {
+            for (size_t i = 0; i < uw_vec_len(keep); i++) uw_vec_push(wall->layers, keep[i]);
+            uw_vec_free(keep);
+            continue;
+        }
+        bool logo[128];
+        size_t nl0 = 0;
         size_t li, ln;
         yyjson_val *lj;
         yyjson_arr_foreach(layers, li, ln, lj) {
@@ -260,8 +377,37 @@ bool template_apply_file(UwProject *p, const char *path, TplAssetResolver resolv
             }
             if ((l.type == UW_LAYER_IMAGE || l.type == UW_LAYER_VIDEO) && !l.asset[0]) { project_layer_free(&l); continue; }
             layer_retarget(&l, sx, sy);
+            l.from_template = true;
+            if (nl0 < UW_ARRAY_COUNT(logo)) logo[nl0++] = aref && !strcmp(aref, "$logo");
             uw_vec_push(wall->layers, l);
         }
+        /* 3. roles, then the user's content goes into the new slots */
+        auto_roles(wall->layers, UW_MIN(uw_vec_len(wall->layers), nl0), logo);
+        for (size_t i = 0; i < uw_vec_len(wall->layers); i++) {
+            UwLayer *nl = &wall->layers[i];
+            nl->tpl_sig = project_layer_content_sig(nl);   /* the template's own content */
+            UwRoleContent *uc = project_role_content(wall, nl->role);
+            if (!uc) continue;
+            if (nl->type == UW_LAYER_TEXT && uc->text) {
+                uw_free(nl->text.text);
+                nl->text.text = uw_strdup(uc->text);
+                rep->carried++;
+            } else if ((nl->type == UW_LAYER_IMAGE || nl->type == UW_LAYER_VIDEO) && uc->asset[0] && project_find_asset(p, uc->asset)) {
+                snprintf(nl->asset, UW_ID_LEN, "%s", uc->asset);
+                rep->carried++;
+            }
+        }
+        /* content without a slot in this template stays stored and comes back with a template that has one */
+        for (size_t c = 0; c < uw_vec_len(wall->content); c++) {
+            bool placed = false;
+            for (size_t i = 0; i < uw_vec_len(wall->layers) && !placed; i++) placed = !strcmp(wall->layers[i].role, wall->content[c].role);
+            size_t ul = strlen(rep->unplaced);
+            if (!placed && ul + 40 < sizeof rep->unplaced)
+                snprintf(rep->unplaced + ul, sizeof rep->unplaced - ul, "%s%s%s", ul ? "、" : "", project_wall_name((UwWallId)w),
+                         template_role_label(wall->content[c].role));
+        }
+        for (size_t i = 0; i < uw_vec_len(keep); i++) uw_vec_push(wall->layers, keep[i]);
+        uw_vec_free(keep);
     }
     yyjson_doc_free(d);
     return true;

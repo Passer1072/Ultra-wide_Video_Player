@@ -38,6 +38,8 @@ static yyjson_mut_val *layer_summary(yyjson_mut_doc *d, UwWallId w, const UwLaye
     yyjson_mut_obj_add_str(d, o, "type", ENUM_LAYER_TYPE[l->type]);
     yyjson_mut_obj_add_str(d, o, "wall", ENUM_WALL[w]);
     yyjson_mut_obj_add_bool(d, o, "visible", l->visible);
+    if (l->role[0]) yyjson_mut_obj_add_strcpy(d, o, "role", l->role);
+    yyjson_mut_obj_add_str(d, o, "origin", l->from_template ? "template" : "user");
     LayerQuad q;
     layers_quad(composer_res(E->comp), E->proj, w, l, editor_time(), 1, &q);
     UwRect wr = project_wall_rect(E->proj, w);
@@ -71,7 +73,16 @@ static yyjson_mut_val *layer_summary(yyjson_mut_doc *d, UwWallId w, const UwLaye
 static UwLayer *arg_layer(ApiCall *c, UwWallId *w) {
     const char *id = api_str(c, "id");
     if (!id) id = api_str(c, "layer_id");
-    if (!id) { api_fail(c, "缺少参数 id (图层 ID)"); return NULL; }
+    if (!id && api_str(c, "role")) {   /* a template slot: wall + role ("title", "subtitle", "logo", ...) */
+        int wi = wall_from_name(api_str(c, "wall"));
+        if (wi < 0) { api_fail(c, "按 role 查找图层时需要 wall"); return NULL; }
+        UwWall *wl = &E->proj->walls[wi];
+        for (size_t i = 0; i < uw_vec_len(wl->layers); i++)
+            if (!strcmp(wl->layers[i].role, api_str(c, "role"))) { if (w) *w = (UwWallId)wi; return &wl->layers[i]; }
+        api_fail(c, "%s 没有角色为 %s 的图层（list_layers 可查看每个图层的 role）", project_wall_name((UwWallId)wi), api_str(c, "role"));
+        return NULL;
+    }
+    if (!id) { api_fail(c, "缺少参数 id (图层 ID)，或 wall + role"); return NULL; }
     UwLayer *l = project_find_layer(E->proj, id, w, NULL);
     if (!l) api_fail(c, "找不到图层 %s，请先调用 list_layers 获取正确的 ID", id);
     return l;
@@ -155,7 +166,27 @@ static bool cmd_overview(ApiCall *c) {
     }
     OUT_VAL("walls", walls);
     OUT_VAL("video_window", rect_json(c->doc, project_video_window(p)));
-    OUT_STR("regions_note", "bar_left / bar_right 是中墙内 16:9 视频两侧的区域；display=video_blur 表示显示视频模糊延伸，custom 表示显示自定义背景。所有区域都可以放图层。");
+    OUT_STR("video_frame_mode", project_video_frame_manual(p) ? "manual" : "auto");
+    OUT_STR("bars_follow", p->bars_follow ? "clip" : "frame");
+    OUT_STR("regions_note", "video_window 是中墙里的视频画面框 (get_video_frame / set_video_frame 调整位置和大小)；bar_left / bar_right 是画面框左右两侧的区域，宽度跟随画面框；"
+                            "display=video_blur 表示显示视频模糊延伸，custom 表示显示自定义背景。所有区域都可以放图层。");
+    {   /* extra tracks: V2.. overlay videos and A2.. audio (V1 = the playlist) */
+        yyjson_mut_val *tr = yyjson_mut_arr(c->doc);
+        for (size_t i = 0; i < uw_vec_len(p->tracks); i++) {
+            const UwTrack *t = &p->tracks[i];
+            int n = 0;
+            for (size_t k = 0; k < uw_vec_len(p->tclips); k++) if (!strcmp(p->tclips[k].track, t->id)) n++;
+            yyjson_mut_val *o = yyjson_mut_obj(c->doc);
+            yyjson_mut_obj_add_strcpy(c->doc, o, "label", project_track_label(p, t));
+            yyjson_mut_obj_add_str(c->doc, o, "kind", t->kind == UW_TRACK_AUDIO ? "audio" : "video");
+            yyjson_mut_obj_add_int(c->doc, o, "clip_count", n);
+            if (t->hidden) yyjson_mut_obj_add_bool(c->doc, o, "hidden", true);
+            if (t->muted) yyjson_mut_obj_add_bool(c->doc, o, "muted", true);
+            if (t->locked) yyjson_mut_obj_add_bool(c->doc, o, "locked", true);
+            yyjson_mut_arr_append(tr, o);
+        }
+        OUT_VAL("extra_tracks", tr);
+    }
     OUT_STR("wall_link", ENUM_LINK[p->wall_link]);
     OUT_INT("safe_margin", p->safe_margin);
     OUT_INT("asset_count", uw_vec_len(p->assets));
@@ -164,7 +195,7 @@ static bool cmd_overview(ApiCall *c) {
     OUT_BOOL("loop", p->loop);
     OUT_STR("center_fill", ENUM_FILL[p->fill.mode]);
     OUT_STR("ui_mode", E->pro ? "pro" : "basic");
-    static const char *sk[] = { "none", "wall", "clip", "layer", "asset" };
+    static const char *sk[] = { "none", "wall", "clip", "layer", "asset", "track_clip" };
     yyjson_mut_val *sel = yyjson_mut_obj(c->doc);
     yyjson_mut_obj_add_str(c->doc, sel, "kind", sk[E->sel]);
     if (E->sel == SEL_WALL || E->sel == SEL_LAYER) yyjson_mut_obj_add_str(c->doc, sel, "wall", ENUM_WALL[E->sel_wall]);
@@ -265,8 +296,9 @@ static bool cmd_get_fill(ApiCall *c) {
 static bool cmd_get_schema(ApiCall *c) {
     const char *k = api_str(c, "kind");
     const ReflStruct *st = !k ? NULL : !strcmp(k, "layer") ? &REFL_LAYER : !strcmp(k, "clip") ? &REFL_CLIP
-                         : !strcmp(k, "fill") ? &REFL_FILL : !strcmp(k, "wall_background") ? &REFL_WALLBG : !strcmp(k, "text") ? &REFL_TEXT : NULL;
-    if (!st) return api_fail(c, "kind 需要 layer / text / clip / fill / wall_background");
+                         : !strcmp(k, "fill") ? &REFL_FILL : !strcmp(k, "wall_background") ? &REFL_WALLBG : !strcmp(k, "text") ? &REFL_TEXT
+                         : !strcmp(k, "track_clip") ? &REFL_TCLIP : !strcmp(k, "track") ? &REFL_TRACK : NULL;
+    if (!st) return api_fail(c, "kind 需要 layer / text / clip / fill / wall_background / track_clip / track");
     OUT_VAL("properties", refl_schema(c->doc, st));
     return true;
 }
@@ -1009,11 +1041,12 @@ static bool cmd_fullscreen(ApiCall *c) { UW_UNUSED(c); editor_play_fullscreen();
 static bool cmd_select(ApiCall *c) {
     const char *kind = api_str(c, "kind");
     const char *id = api_str(c, "id");
-    if (!kind) return api_fail(c, "kind 需要 none / wall / clip / layer / asset");
+    if (!kind) return api_fail(c, "kind 需要 none / wall / clip / track_clip / layer / asset");
     if (!strcmp(kind, "none")) editor_select(SEL_NONE, UW_WALL_LEFT, NULL);
     else if (!strcmp(kind, "wall")) { int w = arg_wall(c, "wall", true); if (w < 0) return false; editor_select(SEL_WALL, (UwWallId)w, NULL); }
     else if (!strcmp(kind, "layer")) { UwWallId w; if (!project_find_layer(E->proj, id, &w, NULL)) return api_fail(c, "找不到图层"); editor_select(SEL_LAYER, w, id); }
     else if (!strcmp(kind, "clip")) { if (!project_find_clip(E->proj, id, NULL)) return api_fail(c, "找不到片段"); editor_select(SEL_CLIP, UW_WALL_CENTER, id); }
+    else if (!strcmp(kind, "track_clip")) { if (!project_find_tclip(E->proj, id, NULL)) return api_fail(c, "找不到轨道片段 (list_tracks 查看 id)"); editor_select(SEL_TCLIP, UW_WALL_CENTER, id); }
     else if (!strcmp(kind, "asset")) { if (!project_find_asset(E->proj, id)) return api_fail(c, "找不到素材"); editor_select(SEL_ASSET, UW_WALL_LEFT, id); }
     else return api_fail(c, "kind 无效");
     return true;
@@ -1077,10 +1110,10 @@ static const ApiCmd k_cmds[] = {
     { "list_clips", "查询", API_READ, "列出中墙播放列表的所有片段：顺序、ID、对应素材、开始时间、时长、适配方式、转场。", NULL, cmd_list_clips },
     { "get_clip", "查询", API_READ, "获取单个片段的全部属性。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"片段 ID\"},\"index\":{\"type\":\"integer\",\"description\":\"或片段序号(从0开始)\"}}}"), cmd_get_clip },
     { "list_layers", "查询", API_READ, "列出图层 (可按墙过滤)：ID、名称、类型、所在墙、中心位置、尺寸、在墙内的包围盒、文字内容、动画。数组顺序为从底到顶。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]}}}"), cmd_list_layers },
-    { "get_layer", "查询", API_READ, "获取单个图层的全部属性 (完整 JSON)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}"), cmd_get_layer },
+    { "get_layer", "查询", API_READ, "获取单个图层的全部属性 (完整 JSON)。用 id，或用 wall + role 指定模板中的位置 (例如 wall=left, role=title)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"wall\":{\"type\":\"string\"},\"role\":{\"type\":\"string\"}}}"), cmd_get_layer },
     { "get_wall", "查询", API_READ, "获取某面墙的背景设置与矩形区域。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]}},\"required\":[\"wall\"]}"), cmd_get_wall },
     { "get_center_fill", "查询", API_READ, "获取中墙默认的黑边填充参数 (模糊延伸等)。", NULL, cmd_get_fill },
-    { "get_property_schema", "查询", API_READ, "获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background)，用于 update_layer 等命令的 patch。", S("{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"layer\",\"text\",\"clip\",\"fill\",\"wall_background\"]}},\"required\":[\"kind\"]}"), cmd_get_schema },
+    { "get_property_schema", "查询", API_READ, "获取某类对象全部可修改属性的说明与取值范围 (layer / text / clip / fill / wall_background / track_clip / track)，用于 update_layer 等命令的 patch。", S("{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"layer\",\"text\",\"clip\",\"fill\",\"wall_background\",\"track_clip\",\"track\"]}},\"required\":[\"kind\"]}"), cmd_get_schema },
     { "get_catalog", "查询", API_READ, "获取可用的动效、入场动画、循环动画、模板与内置字体列表。", NULL, cmd_catalog },
     { "list_fonts", "查询", API_READ, "列出本机已安装的字体族名称 (可按关键词过滤)。", S("{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}}}"), cmd_list_fonts },
     { "describe_canvas", "查询", API_READ, "用文字描述当前三面墙上的内容 (背景、每个图层的位置/尺寸/文字/颜色)，用于检查设计效果。", NULL, cmd_describe },
@@ -1101,8 +1134,8 @@ static const ApiCmd k_cmds[] = {
     { "add_image_layer", "图层", 0, "在某面墙添加图片 / Logo 图层 (asset 为图片素材 ID)。width/height 只给一个时按比例缩放。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]},\"asset\":{\"type\":\"string\"},\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"width\":{\"type\":\"number\"},\"height\":{\"type\":\"number\"},\"name\":{\"type\":\"string\"},\"properties\":{\"type\":\"object\"}},\"required\":[\"wall\",\"asset\"]}"), cmd_add_image },
     { "add_video_layer", "图层", API_MEDIA, "在某面墙添加循环播放的视频图层 (静音、与时间轴同步)，可设置位置与尺寸。若要铺满整面墙作为背景，更推荐 set_wall_background {\"type\":\"video\",\"asset\":ID}。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]},\"asset\":{\"type\":\"string\"},\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"width\":{\"type\":\"number\"},\"height\":{\"type\":\"number\"},\"properties\":{\"type\":\"object\"}},\"required\":[\"wall\",\"asset\"]}"), cmd_add_video },
     { "add_shape_layer", "图层", 0, "添加圆角矩形形状 (常用作文字的半透明衬底卡片)。color 支持 #RRGGBBAA 透明度。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]},\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"width\":{\"type\":\"number\"},\"height\":{\"type\":\"number\"},\"color\":{\"type\":\"string\"},\"radius\":{\"type\":\"number\"},\"properties\":{\"type\":\"object\"}},\"required\":[\"wall\"]}"), cmd_add_shape },
-    { "add_effect_layer", "图层", 0, "添加程序化动效图层 (默认铺满整面墙，叠加在背景上)。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]},\"effect\":{\"type\":\"string\",\"enum\":[\"flow_gradient\",\"particles\",\"light_sweep\",\"aurora\",\"dot_grid\"]},\"properties\":{\"type\":\"object\"}},\"required\":[\"wall\",\"effect\"]}"), cmd_add_effect },
-    { "update_layer", "图层", 0, "修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {\"x\":960,\"y\":400,\"opacity\":0.9}、{\"text.text\":\"新标题\",\"text.size\":140,\"text.color\":\"#FFD27A\"}、{\"scale\":1.2,\"rotation\":-5}。全部字段见 get_property_schema(kind=layer)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"patch\":{\"type\":\"object\"}},\"required\":[\"id\",\"patch\"]}"), cmd_update_layer },
+    { "add_effect_layer", "图层", 0, "添加程序化动效图层 (默认铺满整面墙，叠加在背景上)。", S("{\"type\":\"object\",\"properties\":{\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]},\"effect\":{\"type\":\"string\",\"enum\":[\"flow_gradient\",\"particles\",\"light_sweep\",\"aurora\",\"dot_grid\",\"starfield\",\"plexus\",\"waves\",\"smoke\",\"rays\",\"grid\",\"ripple\",\"hexgrid\",\"confetti\",\"datastream\"]},\"properties\":{\"type\":\"object\"}},\"required\":[\"wall\",\"effect\"]}"), cmd_add_effect },
+    { "update_layer", "图层", 0, "修改图层属性。patch 只需包含要改的字段，支持点号路径，例如 {\"x\":960,\"y\":400,\"opacity\":0.9}、{\"text.text\":\"新标题\",\"text.size\":140,\"text.color\":\"#FFD27A\"}、{\"scale\":1.2,\"rotation\":-5}。全部字段见 get_property_schema(kind=layer)。图层用 id 指定，或用 wall + role 指定模板中的位置 (title 标题 / subtitle 副标题 / english / logo / statN …)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"wall\":{\"type\":\"string\"},\"role\":{\"type\":\"string\"},\"patch\":{\"type\":\"object\"}},\"required\":[\"patch\"]}"), cmd_update_layer },
     { "delete_layer", "图层", 0, "删除图层 (可撤销)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}"), cmd_delete_layer },
     { "duplicate_layer", "图层", 0, "复制图层 (副本偏移 40px)。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}"), cmd_duplicate_layer },
     { "reorder_layer", "图层", 0, "调整图层叠放顺序：to=top 置顶 / bottom 置底，或 delta=+1 上移一层 / -1 下移一层。", S("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"to\":{\"type\":\"string\",\"enum\":[\"top\",\"bottom\"]},\"delta\":{\"type\":\"integer\"}},\"required\":[\"id\"]}"), cmd_reorder_layer },
@@ -1127,7 +1160,7 @@ static const ApiCmd k_cmds[] = {
     { "set_preview_volume", "播放", API_REMOTE, "设置预览音量 (0~2) 或静音。", S("{\"type\":\"object\",\"properties\":{\"volume\":{\"type\":\"number\"},\"muted\":{\"type\":\"boolean\"}}}"), cmd_volume },
     { "play_fullscreen", "播放", API_DANGER, "在超宽显示器上全屏播放当前项目 (会占用整个屏幕，按 Esc 退出)。", NULL, cmd_fullscreen },
     /* -- 界面 -- */
-    { "select", "界面", 0, "在编辑器中选中对象，方便用户查看：kind=wall(需 wall) / layer / clip / asset (需 id) / none。", S("{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"none\",\"wall\",\"layer\",\"clip\",\"asset\"]},\"id\":{\"type\":\"string\"},\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]}},\"required\":[\"kind\"]}"), cmd_select },
+    { "select", "界面", 0, "在编辑器中选中对象，方便用户查看：kind=wall(需 wall) / layer / clip / track_clip (V2.. A2.. 上的片段) / asset (需 id) / none。", S("{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"none\",\"wall\",\"layer\",\"clip\",\"track_clip\",\"asset\"]},\"id\":{\"type\":\"string\"},\"wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\",\"bar_left\",\"bar_right\"]}},\"required\":[\"kind\"]}"), cmd_select },
     { "set_ui", "界面", 0, "调整编辑器界面：mode basic/pro，theme dark/light，focus_wall 聚焦视图显示的墙，left_tab assets/playlist/layers，show_guides。", S("{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"basic\",\"pro\"]},\"theme\":{\"type\":\"string\",\"enum\":[\"dark\",\"light\"]},\"focus_wall\":{\"type\":\"string\",\"enum\":[\"left\",\"center\",\"right\"]},\"left_tab\":{\"type\":\"string\",\"enum\":[\"assets\",\"playlist\",\"layers\"]},\"show_guides\":{\"type\":\"boolean\"}}}"), cmd_ui },
     { "undo", "界面", 0, "撤销上一步修改。", NULL, cmd_undo },
     { "redo", "界面", 0, "重做。", NULL, cmd_redo },
@@ -1137,9 +1170,13 @@ static const ApiCmd k_cmds[] = {
 void api_register_sys(void);   /* api_cmds_sys.c */
 void api_register_zones(void); /* api_cmds_zones.c */
 void api_register_lib(void);   /* api_cmds_lib.c */
+void api_register_ui(void);    /* api_cmds_ui.c */
+void api_register_tracks(void); /* api_cmds_tracks.c */
 void api_register_all(void) {
     api_register(k_cmds, (int)UW_ARRAY_COUNT(k_cmds));
     api_register_sys();
     api_register_zones();
     api_register_lib();
+    api_register_ui();
+    api_register_tracks();
 }

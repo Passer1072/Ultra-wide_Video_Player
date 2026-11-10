@@ -39,7 +39,8 @@
      "loop_speed": 1.0,
      "loop_amount": 0.5,
      "blend": "normal",
-     "opacity": 1.0
+     "opacity": 1.0,
+     "role": "logo"
     },
     {
      "type": "text",
@@ -68,7 +69,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     },
     {
      "type": "shape",
@@ -153,7 +155,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",

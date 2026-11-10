@@ -481,6 +481,13 @@ int render_frame_to_png(UwProject *proj, f64 t, const char *out_png, int scale_d
         if (playback_all_ready(pb)) {
             ComposeFrame cf;
             playback_compose_input(pb, &cf);
+            {   /* test hook: UW_RENDER_TFREE=<s> sets the free-running clock (wall effects / loop animations) independently of --time,
+                   e.g. the first frame of the next lap: --time 0.03 with UW_RENDER_TFREE=20.03 */
+                const char *tf = getenv("UW_RENDER_TFREE");
+                if (tf && *tf) cf.t_free = atof(tf);
+                const char *it = getenv("UW_RENDER_ITER");   /* lap counter (entrance animations of whole-timeline layers play in lap 0 only) */
+                if (it && *it) cf.iteration = (i64)atoll(it);
+            }
             bool have = true;
             for (int i = 0; i < cf.nclips; i++) if (!cf.clips[i].frame) have = false;
             for (int i = 0; i < cf.naux; i++) if (!cf.aux[i].frame) have = false;

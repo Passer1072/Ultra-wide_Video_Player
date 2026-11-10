@@ -39,7 +39,8 @@
      "loop_speed": 0.4,
      "loop_amount": 0.25,
      "blend": "normal",
-     "opacity": 1.0
+     "opacity": 1.0,
+     "role": "logo"
     },
     {
      "type": "text",
@@ -70,7 +71,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#9AD8FF"
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",
@@ -99,7 +101,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "subtitle"
     }
    ]
   },
@@ -144,7 +147,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#9AD8FF"
-     }
+     },
+     "role": "title"
     }
    ]
   },
@@ -189,7 +193,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#BFDBFE"
-     }
+     },
+     "role": "title"
     }
    ]
   },
@@ -232,7 +237,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     }
    ]
   }

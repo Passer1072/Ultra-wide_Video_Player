@@ -26,6 +26,8 @@ static char g_time_buf[MAX_RULES][2][8];
 static bool g_time_init;
 static int g_nvenues = -1;
 
+int editor_settings_tab(void) { return g_tab; }
+
 void editor_open_settings(int tab) {
     g_tab = tab;
     g_prov_sel = g_settings.active_provider;
@@ -229,7 +231,7 @@ static void tab_venue(void) {
     ui_prop_end();
     venue_num("ven-sm", "墙角安全边距", &v->safe_margin, 0, 2000, &ch);
     bool aut = v->bar_width <= 0;
-    if (toggle_row("ven-bar-auto", "中墙两侧区域宽度自动", "自动 = 16:9 视频在中墙两侧留出的空白宽度", &aut)) { v->bar_width = aut ? 0 : 960; ch = true; }
+    if (toggle_row("ven-bar-auto", "中墙两侧区域宽度自动", "自动 = 填满视频画面框左右两边的空间（随视频比例和画面框变化）", &aut)) { v->bar_width = aut ? 0 : 960; ch = true; }
     if (!aut) venue_num("ven-bw", "两侧区域宽度", &v->bar_width, 1, (v->split[1] - v->split[0]) / 2, &ch);
     ui_prop_begin("备注");
     if (ui_text_input("ven-note", v->note, sizeof v->note, "例如：四台投影融合，左右墙各 1920")) ch = true;
@@ -665,7 +667,8 @@ void editor_settings_dialog(void) {
     if (!ui_modal_begin("settings", "设置", 860)) return;
     static const char *tabs[] = { "场地配置", "播放输出", "展厅模式", "定时计划", "局域网遥控", "AI 助手", "关于" };
     static const char *icons[] = { ICON_RULER_DIMENSION_LINE, ICON_MONITOR, ICON_POWER, ICON_CALENDAR_CLOCK, ICON_WIFI, ICON_BOT, ICON_INFO };
-    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(560)) }, .childGap = (uint16_t)ui_dp(16) } }) {
+    /* fixed: tab list on the left; scrolls: the page on the right */
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_modal_fit_h(ui_dp(560), 0)) }, .childGap = (uint16_t)ui_dp(16) } }) {
         CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(170)), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) } }) {
             for (int i = 0; i < SET_TAB_COUNT; i++) {
                 Clay_ElementId tid = ui_idi("set-tab", i);
@@ -680,7 +683,7 @@ void editor_settings_dialog(void) {
                 }
             }
         }
-        CLAY({ .id = CLAY_ID("set-body"), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(10),
+        CLAY({ .id = CLAY_IDI("set-body", g_tab), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(10),
                                                       .padding = UI_PAD(4, 10, 0, 10) },
                .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
             switch (g_tab) {

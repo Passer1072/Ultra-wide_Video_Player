@@ -9,6 +9,8 @@ extern const ReflStruct REFL_FILL, REFL_CLIP, REFL_TEXT, REFL_LAYER, REFL_WALLBG
 extern const char *const ENUM_FIT[], *const ENUM_FILL[], *const ENUM_TRANSITION[], *const ENUM_LAYER_TYPE[], *const ENUM_BLEND[];
 extern const char *const ENUM_ANIM_IN[], *const ENUM_ANIM_LOOP[], *const ENUM_EFFECT[], *const ENUM_BG[], *const ENUM_LINK[];
 extern const char *const ENUM_ASSET[], *const ENUM_EASE[], *const ENUM_WALL[], *const ENUM_PROP[];
+extern const char *const ENUM_REGION_MODE[], *const ENUM_TRACK_KIND[];
+extern const ReflStruct REFL_TRACK, REFL_TCLIP;
 
 /* Serialise. `compact` omits whitespace. Returned string must be freed with free(). */
 char      *project_to_json(const UwProject *p, bool compact);

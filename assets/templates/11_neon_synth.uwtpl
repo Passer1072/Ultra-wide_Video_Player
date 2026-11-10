@@ -51,7 +51,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",
@@ -140,7 +141,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.2
-     }
+     },
+     "role": "title"
     }
    ]
   }

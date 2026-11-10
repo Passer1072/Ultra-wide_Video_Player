@@ -66,7 +66,8 @@
      "loop_speed": 1.0,
      "loop_amount": 0.5,
      "blend": "normal",
-     "opacity": 1.0
+     "opacity": 1.0,
+     "role": "logo"
     },
     {
      "type": "text",
@@ -97,7 +98,8 @@
       "line_height": 1.2,
       "gradient": true,
       "color2": "#D9F99D"
-     }
+     },
+     "role": "title"
     },
     {
      "type": "text",
@@ -196,7 +198,8 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.35
-     }
+     },
+     "role": "title"
     }
    ]
   }

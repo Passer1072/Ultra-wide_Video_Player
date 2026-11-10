@@ -28,6 +28,7 @@
 #include "kiosk/kiosk.h"
 #include "export/export.h"
 #include "ai/agent.h"
+#include "ai/ai_sessions.h"
 #include "project/project_json.h"
 #include "project/package.h"
 #include "font/font.h"
@@ -271,6 +272,7 @@ static int run(int argc, char **argv) {
         else {
             editor_init(a.nfiles ? load_inputs(&a) : NULL, NULL);
             ai_init(assets);
+            ai_sessions_init(false);   /* memory only: like the editor, there is a current session (rename_ai_session works) but nothing is written */
             rc = ai_run_headless(a.prompt, a.yes ? 1 : 0);
             /* let the canvas catch up, then optional outputs */
             if (a.out) {

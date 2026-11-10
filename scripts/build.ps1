@@ -6,6 +6,8 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Build = Join-Path $Root ("build\" + $Config.ToLower())
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+# vcvars64.bat calls vswhere by name; without it on PATH it prints an error that aborts this script
+$env:PATH = (Split-Path $vswhere) + ';' + $env:PATH
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'Visual Studio with C++ tools not found' }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'

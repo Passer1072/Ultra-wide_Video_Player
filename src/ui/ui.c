@@ -36,7 +36,7 @@ static struct {
     int nchars;
     u32 acc_chars[128];
     int acc_nchars;
-    int mods;
+    int mods, test_mods;
     bool wheel_used;
     u32 hot, hot_next;
     u32 active;
@@ -154,17 +154,25 @@ UwColor ui_alpha(UwColor c, f32 a) { c.a *= a; return c; }
 static char *arena_alloc(size_t n) {
     if (G.sused + n > G.scap) {
         UW_LOGW("ui string arena exhausted");
-        static char dummy[4];
-        return dummy;
+        return NULL;
     }
     char *p = G.sbuf + G.sused;
     G.sused += (n + 7) & ~(size_t)7;
     return p;
 }
 
+/* per-frame structs (custom draw data); when the arena is full they share one scratch block instead of writing out of bounds */
+static void *arena_struct(size_t n) {
+    char *p = arena_alloc(n);
+    if (p) return p;
+    static char fallback[256];
+    return fallback;
+}
+
 Clay_String ui_str(const char *s) {
     size_t n = s ? strlen(s) : 0;
     char *p = arena_alloc(n + 1);
+    if (!p) return (Clay_String){ .isStaticallyAllocated = true, .length = 0, .chars = "" };   /* arena full / no frame: empty, never a write */
     if (n) memcpy(p, s, n);
     p[n] = 0;
     return (Clay_String){ .isStaticallyAllocated = false, .length = (int32_t)n, .chars = p };
@@ -296,6 +304,7 @@ void ui_feed_event(const UwEvent *e) {
 
 const UiMouse *ui_mouse(void) { return &G.m; }
 int ui_mods(void) { return G.mods; }
+void ui_test_set_mods(int mods) { G.test_mods = mods; }   /* --editor-shot event scripts */
 f64 ui_time(void) { return G.now; }
 f32 ui_dt(void) { return G.dt; }
 
@@ -355,6 +364,7 @@ void ui_begin(UwWindow *win, int w, int h, f32 scale, f64 now) {
     G.acc_wx = G.acc_wy = 0;
     G.mods = (uw_key_down(VK_SHIFT) ? UW_MOD_SHIFT : 0) | (uw_key_down(VK_CONTROL) ? UW_MOD_CTRL : 0) |
              (uw_key_down(VK_MENU) ? UW_MOD_ALT : 0);
+    G.mods |= G.test_mods;
     G.m.mods = G.mods;
     G.nkeys = G.acc_nkeys;
     memcpy(G.keys, G.acc_keys, sizeof(int) * (size_t)G.nkeys);
@@ -378,8 +388,10 @@ void ui_begin(UwWindow *win, int w, int h, f32 scale, f64 now) {
     Clay_BeginLayout();
 }
 
-bool ui_needs_redraw(void) { return G.redraw || (G.redraw_at > 0 && G.now >= G.redraw_at); }
+/* compare with the clock, not the last frame's time: an idle window must wake up for a scheduled redraw */
+bool ui_needs_redraw(void) { return G.redraw || (G.redraw_at > 0 && uw_time_now() >= G.redraw_at); }
 void ui_request_redraw(void) { G.redraw = true; }
+void ui_request_redraw_at(f64 t) { if (G.redraw_at <= 0 || t < G.redraw_at) G.redraw_at = t; }
 bool ui_want_keyboard(void) { return G.focus != 0; }
 bool ui_mouse_captured(void) { return G.active != 0; }
 void ui_set_active(u32 id) { G.active = id; }
@@ -477,7 +489,7 @@ void ui_separator(bool vertical) {
 }
 
 static CustomItem *new_custom(UiCustomFn fn, UiGpuFn gpu, void *user) {
-    CustomItem *c = (CustomItem *)arena_alloc(sizeof(CustomItem));
+    CustomItem *c = (CustomItem *)arena_struct(sizeof(CustomItem));
     c->fn = fn;
     c->gpu = gpu;
     c->user = user;
@@ -502,7 +514,7 @@ static void cover_draw(UwRect r, void *u) {
     uidraw_image(r, d->srv, u0, v0, u1, v1, 1.0f, ui_radius(d->radius));
 }
 void ui_image_cover(Clay_ElementId id, ID3D11ShaderResourceView *srv, int tw, int th, Clay_Sizing sizing, f32 radius_dp) {
-    CoverData *d = (CoverData *)arena_alloc(sizeof(CoverData));
+    CoverData *d = (CoverData *)arena_struct(sizeof(CoverData));
     d->srv = srv;
     d->w = tw;
     d->h = th;
@@ -525,7 +537,7 @@ static void para_draw(UwRect r, void *u) {
 void ui_paragraph(const char *id, const char *s, int style, f32 size_dp, UwColor c, f32 line_spacing) {
     Clay_ElementId eid = ui_id(id);
     UwRect prev = ui_rect_of(eid);
-    ParaData *p = (ParaData *)arena_alloc(sizeof(ParaData));
+    ParaData *p = (ParaData *)arena_struct(sizeof(ParaData));
     Clay_String cs = ui_str(s);
     p->s = cs.chars;
     p->len = cs.length;
@@ -655,7 +667,10 @@ bool ui_modal_begin(const char *id, const char *title, f32 width_dp) {
     Clay__OpenElement();
     memset(&d, 0, sizeof d);
     d.id = did;
-    d.layout.sizing = (Clay_Sizing){ CLAY_SIZING_FIXED(ui_dp(width_dp)), CLAY_SIZING_FIT(0) };
+    /* never larger than the window: narrow / short windows (1366x768 at 150 %) get a scrolling body instead */
+    f32 margin = ui_dp(16);
+    d.layout.sizing = (Clay_Sizing){ CLAY_SIZING_FIXED(UW_MAX(ui_dp(280), UW_MIN(ui_dp(width_dp), (f32)G.w - 2 * margin))),
+                                     CLAY_SIZING_FIT(0, UW_MAX(ui_dp(200), (f32)G.h - 2 * margin)) };
     d.layout.layoutDirection = CLAY_TOP_TO_BOTTOM;
     d.layout.padding = UI_PAD(22, 22, 18, 20);
     d.layout.childGap = (uint16_t)ui_dp(14);
@@ -670,12 +685,46 @@ bool ui_modal_begin(const char *id, const char *title, f32 width_dp) {
         ui_spacer();
         if (ui_icon_button_sized(ui_fmt("%s##close", id), ICON_X, NULL, false, 28, 16)) ui_modal_close();
     }
+    /* body (same open -> scroll offset -> configure order as the CLAY() macro) */
+    Clay__OpenElement();
+    memset(&d, 0, sizeof d);
+    d.id = ui_id(ui_fmt("%s##body", id));
+    d.layout.sizing = (Clay_Sizing){ CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0) };
+    d.layout.layoutDirection = CLAY_TOP_TO_BOTTOM;
+    d.layout.childGap = (uint16_t)ui_dp(14);
+    d.clip.vertical = true;
+    d.clip.childOffset = Clay_GetScrollOffset();
+    Clay__ConfigureOpenElement(d);
     return true;
 }
 
+static bool s_modal_footer;
+
+void ui_modal_footer(void) {
+    if (s_modal_footer) return;
+    Clay__CloseElement();   /* body */
+    s_modal_footer = true;
+    Clay__OpenElement();
+    Clay_ElementDeclaration d;
+    memset(&d, 0, sizeof d);
+    d.layout.sizing = (Clay_Sizing){ CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0) };
+    d.layout.childGap = (uint16_t)ui_dp(8);
+    d.layout.childAlignment = (Clay_ChildAlignment){ CLAY_ALIGN_X_LEFT, CLAY_ALIGN_Y_CENTER };
+    d.layout.padding = UI_PAD(0, 0, 2, 0);
+    Clay__ConfigureOpenElement(d);
+}
+
 void ui_modal_end(void) {
-    Clay__CloseElement();
-    Clay__CloseElement();
+    s_modal_footer = false;
+    Clay__CloseElement();   /* body or footer */
+    Clay__CloseElement();   /* dialog   */
+    Clay__CloseElement();   /* backdrop */
+}
+
+f32 ui_modal_fit_h(f32 want_px, f32 reserved_px) {
+    /* window - outer margins - dialog padding - title bar - gap */
+    f32 avail = (f32)G.h - 2 * ui_dp(16) - ui_dp(18 + 20) - ui_dp(28) - ui_dp(14) - reserved_px;
+    return UW_MAX(ui_dp(160), UW_MIN(want_px, avail));
 }
 
 /* ---- toasts ------------------------------------------------------------------------------------------- */
@@ -749,9 +798,79 @@ static void draw_tooltip(void) {
     uidraw_text_box(r, FONT_MEDIUM, px, G.tip_text, -1, fg, 1);
 }
 
+static void layout_debug_walk(Clay_LayoutElement *e, f32 limit, int depth, const char *named) {
+    Clay_Context *ctx = Clay_GetCurrentContext();
+    Clay_LayoutElementHashMapItem *hm = Clay__GetHashMapItem(e->id);
+    char nm[96];
+    snprintf(nm, sizeof nm, "%s", named);
+    if (hm && hm->elementId.stringId.length) snprintf(nm, sizeof nm, "%.*s", (int)hm->elementId.stringId.length, hm->elementId.stringId.chars);
+    bool text = Clay__ElementHasConfig(e, CLAY__ELEMENT_CONFIG_TYPE_TEXT);
+    if (e->minDimensions.width > limit) {
+        char kids[256] = "";
+        if (!text)
+            for (int i = 0, o = 0; i < e->childrenOrTextContent.children.length && i < 10 && o < 240; i++) {
+                Clay_LayoutElement *c = Clay_LayoutElementArray_Get(&ctx->layoutElements, e->childrenOrTextContent.children.elements[i]);
+                o += snprintf(kids + o, sizeof kids - o, " %.0f", c->minDimensions.width);
+            }
+        UW_LOGI("layout: min width %.0f > %.0f  depth %d  [%s] %s pad %d+%d gap %d kids:%s %.*s", e->minDimensions.width, limit, depth, nm,
+                e->layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT ? "row" : "col", e->layoutConfig->padding.left, e->layoutConfig->padding.right,
+                e->layoutConfig->childGap, kids,
+                text ? (int)UW_MIN(60, e->childrenOrTextContent.textElementData->text.length) : 0, text ? e->childrenOrTextContent.textElementData->text.chars : "");
+    }
+    if (text || depth > 40) return;
+    for (int i = 0; i < e->childrenOrTextContent.children.length; i++)
+        layout_debug_walk(Clay_LayoutElementArray_Get(&ctx->layoutElements, e->childrenOrTextContent.children.elements[i]), limit, depth + 1, nm);
+}
+
+static Clay_ElementId s_hl;
+static f64 s_hl_start, s_hl_until;
+
+void ui_highlight(Clay_ElementId id, f64 seconds) {
+    s_hl = id;
+    s_hl_start = G.now;
+    s_hl_until = G.now + seconds;
+    ui_request_redraw();
+}
+
+bool ui_element_visible(Clay_ElementId id) {
+    Clay_ElementData ed = Clay_GetElementData(id);
+    return ed.found && ed.boundingBox.width > 0 && ed.boundingBox.height > 0;
+}
+
+static void draw_highlight(void) {
+    if (G.now >= s_hl_until) return;
+    Clay_ElementData ed = Clay_GetElementData(s_hl);
+    if (!ed.found) return;
+    f32 t = (f32)(G.now - s_hl_start);
+    f32 pulse = 0.5f + 0.5f * sinf(t * 6.0f);
+    f32 fade = uw_saturate((f32)(s_hl_until - G.now) / 0.4f) * uw_saturate(t / 0.15f);
+    f32 g = ui_dp(3) + ui_dp(3) * pulse;
+    UwRect r = { ed.boundingBox.x - g, ed.boundingBox.y - g, ed.boundingBox.width + 2 * g, ed.boundingBox.height + 2 * g };
+    UwColor fill = g_theme.accent, line = g_theme.accent;
+    fill.a = 0.10f * fade;
+    line.a = (0.55f + 0.45f * pulse) * fade;
+    uidraw_rect(r, fill, ui_radius(ui_dp(8)));
+    uidraw_border(r, line, ui_radius(ui_dp(8)), ui_dp(2.5f));
+    ui_request_redraw();
+}
+
 void ui_end_and_render(ID3D11RenderTargetView *rtv) {
     ui_draw_toasts();
     Clay_RenderCommandArray cmds = Clay_EndLayout();
+    /* UW_LAYOUT_DEBUG=<element id>: log the descendants whose minimum width is larger than that element - the rows
+       that make a fixed-width panel overflow (in a clipped container every GROW sibling then stretches to them) */
+    static const char *dbg = (const char *)-1;
+    if (dbg == (const char *)-1) dbg = getenv("UW_LAYOUT_DEBUG");
+    if (dbg && dbg[0]) {
+        Clay_ElementId pid = Clay_GetElementId((Clay_String){ .length = (int32_t)strlen(dbg), .chars = dbg });
+        Clay_LayoutElementHashMapItem *hm = Clay__GetHashMapItem(pid.id);
+        static int frames;
+        if (hm && hm->layoutElement && ++frames >= 6) {   /* after a few frames: adaptive layouts use last frame's rects */
+            const char *lim = getenv("UW_LAYOUT_DEBUG_LIMIT");
+            layout_debug_walk(hm->layoutElement, lim ? (f32)atof(lim) : hm->boundingBox.width - 2, 0, dbg);
+            dbg = NULL;   /* one frame is enough */
+        }
+    }
     G.rtv = rtv;
     uidraw_begin(G.w, G.h);
     for (int i = 0; i < cmds.length; i++) {
@@ -810,6 +929,7 @@ void ui_end_and_render(ID3D11RenderTargetView *rtv) {
         default: break;
         }
     }
+    draw_highlight();
     draw_tooltip();
     uidraw_flush(rtv);
 
