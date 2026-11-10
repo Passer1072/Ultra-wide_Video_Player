@@ -1,0 +1,240 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "中墙边栏 · 信息双翼",
+ "category": "企业商务",
+ "description": "左右墙深海蓝品牌区；中墙两侧区域改为自定义内容，竖排欢迎语与英文，视频居中播放。",
+ "palette": [
+  "#1E4FD8",
+  "#0EA5E9",
+  "#FFFFFF",
+  "#050A1A"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_silk_blue.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 300,
+     "w": 240,
+     "h": 240,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 0.9,
+     "loop": "breathe",
+     "loop_speed": 0.4,
+     "loop_amount": 0.25,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 550,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "企业名称",
+      "font": "Noto Sans SC",
+      "size": 128,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#9AD8FF"
+     }
+    },
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 680,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "欢迎莅临指导",
+      "font": "Noto Sans SC",
+      "size": 52,
+      "weight": 500,
+      "color": "#FFFFFFB3",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_silk_blue.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "匠心 · 品质 · 服务",
+     "x": 960,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "匠心 · 品质 · 服务",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#9AD8FF"
+     }
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#0B1838",
+    "c2": "#1E3A8A",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "欢迎莅临",
+     "x": 480,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "欢迎莅临",
+      "font": "Noto Sans SC",
+      "size": 120,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 16,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BFDBFE"
+     }
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#0B1838",
+    "c2": "#1E3A8A",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "WELCOME",
+     "x": 480,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.4,
+     "loop": "float",
+     "loop_speed": 0.3,
+     "loop_amount": 0.3,
+     "text": {
+      "text": "WELCOME",
+      "font": "Bebas Neue",
+      "size": 96,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 20,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,605 @@
+{
+ "version": 1,
+ "effects": [
+  {
+   "id": "flow_ocean",
+   "name": "流光渐变·深海",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.6,
+    0.5,
+    0.5,
+    0.6,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#1E4FD8",
+    "#0EA5E9",
+    "#312E81",
+    "#060B1A"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "flow_sunset",
+   "name": "流光渐变·落日",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.5,
+    0.6,
+    0.5,
+    0.7,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F97316",
+    "#EC4899",
+    "#7C3AED",
+    "#14060F"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "flow_forest",
+   "name": "流光渐变·森林",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.4,
+    0.5,
+    0.6,
+    0.6,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#059669",
+    "#84CC16",
+    "#0E7490",
+    "#03110B"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "flow_royal",
+   "name": "流光渐变·紫金",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.5,
+    0.5,
+    0.5,
+    0.65,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#7C3AED",
+    "#F59E0B",
+    "#4C1D95",
+    "#0C0614"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "flow_china",
+   "name": "流光渐变·中国红",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.45,
+    0.5,
+    0.5,
+    0.7,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#DC2626",
+    "#F59E0B",
+    "#7F1D1D",
+    "#1F0204"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "flow_mint",
+   "name": "流光渐变·薄荷",
+   "category": "渐变流动",
+   "effect": "flow_gradient",
+   "fx": [
+    0.5,
+    0.4,
+    0.6,
+    0.5,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#5EEAD4",
+    "#A5F3FC",
+    "#C4B5FD",
+    "#0B1B24"
+   ],
+   "blend": "normal",
+   "note": ""
+  },
+  {
+   "id": "particles_stars",
+   "name": "星光粒子",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    0.6,
+    0.8,
+    0.4,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#E0F2FE",
+    "#93C5FD",
+    "#FFFFFF",
+    "#02040C"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "particles_gold",
+   "name": "金色光点",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    0.5,
+    0.7,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FCD34D",
+    "#F59E0B",
+    "#FDE68A",
+    "#0A0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "particles_bokeh",
+   "name": "梦幻光斑",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    0.35,
+    0.4,
+    1.2,
+    0.7,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F472B6",
+    "#60A5FA",
+    "#A78BFA",
+    "#08040F"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "particles_snow",
+   "name": "飘雪",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    0.8,
+    1.2,
+    0.3,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FFFFFF",
+    "#E0F2FE",
+    "#F8FAFC",
+    "#0B1220"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "particles_fire",
+   "name": "火花",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    1.2,
+    0.9,
+    0.35,
+    1.0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F97316",
+    "#FBBF24",
+    "#EF4444",
+    "#0A0402"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "particles_dense",
+   "name": "密集星尘",
+   "category": "粒子",
+   "effect": "particles",
+   "fx": [
+    0.4,
+    1.8,
+    0.2,
+    0.7,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#A5F3FC",
+    "#C4B5FD",
+    "#FFFFFF",
+    "#020617"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "sweep_blue",
+   "name": "科技扫光·蓝",
+   "category": "光效",
+   "effect": "light_sweep",
+   "fx": [
+    0.7,
+    0.6,
+    0.4,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#3B82F6",
+    "#22D3EE",
+    "#1E40AF",
+    "#030814"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "sweep_gold",
+   "name": "奢华扫光·金",
+   "category": "光效",
+   "effect": "light_sweep",
+   "fx": [
+    0.5,
+    0.5,
+    0.5,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FBBF24",
+    "#FDE68A",
+    "#B45309",
+    "#0A0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "sweep_stage",
+   "name": "舞台光束",
+   "category": "光效",
+   "effect": "light_sweep",
+   "fx": [
+    0.9,
+    0.9,
+    0.25,
+    1.0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#C084FC",
+    "#F472B6",
+    "#60A5FA",
+    "#06030C"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "sweep_soft",
+   "name": "柔光流动",
+   "category": "光效",
+   "effect": "light_sweep",
+   "fx": [
+    0.3,
+    0.3,
+    0.9,
+    0.5,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#BAE6FD",
+    "#E0E7FF",
+    "#FDE68A",
+    "#0F172A"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "aurora_classic",
+   "name": "极光·青紫",
+   "category": "极光波纹",
+   "effect": "aurora",
+   "fx": [
+    0.6,
+    0.6,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#2B6CFF",
+    "#00D1C1",
+    "#8A5CFF",
+    "#070B18"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "aurora_green",
+   "name": "极光·北境",
+   "category": "极光波纹",
+   "effect": "aurora",
+   "fx": [
+    0.5,
+    0.5,
+    0.6,
+    1.0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#10B981",
+    "#A3E635",
+    "#06B6D4",
+    "#020B0A"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "aurora_pink",
+   "name": "极光·樱粉",
+   "category": "极光波纹",
+   "effect": "aurora",
+   "fx": [
+    0.5,
+    0.7,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F472B6",
+    "#FB7185",
+    "#C084FC",
+    "#12040C"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "aurora_gold",
+   "name": "极光·鎏金",
+   "category": "极光波纹",
+   "effect": "aurora",
+   "fx": [
+    0.4,
+    0.5,
+    0.6,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#F59E0B",
+    "#FDE68A",
+    "#EA580C",
+    "#0C0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "aurora_calm",
+   "name": "静谧波纹",
+   "category": "极光波纹",
+   "effect": "aurora",
+   "fx": [
+    0.25,
+    0.35,
+    0.8,
+    0.6,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#60A5FA",
+    "#93C5FD",
+    "#A5B4FC",
+    "#0B1120"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "dots_cyan",
+   "name": "数字点阵·青",
+   "category": "点阵",
+   "effect": "dot_grid",
+   "fx": [
+    0.6,
+    0.8,
+    0.5,
+    0.9,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#22D3EE",
+    "#38BDF8",
+    "#0EA5E9",
+    "#020611"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "dots_matrix",
+   "name": "矩阵波动",
+   "category": "点阵",
+   "effect": "dot_grid",
+   "fx": [
+    0.9,
+    1.4,
+    0.4,
+    1.0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#4ADE80",
+    "#22C55E",
+    "#86EFAC",
+    "#020A04"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "dots_gold",
+   "name": "金色点阵",
+   "category": "点阵",
+   "effect": "dot_grid",
+   "fx": [
+    0.5,
+    0.9,
+    0.6,
+    0.8,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#FBBF24",
+    "#F59E0B",
+    "#FDE68A",
+    "#0A0603"
+   ],
+   "blend": "screen",
+   "note": ""
+  },
+  {
+   "id": "dots_mono",
+   "name": "极简点阵",
+   "category": "点阵",
+   "effect": "dot_grid",
+   "fx": [
+    0.3,
+    0.6,
+    0.4,
+    0.5,
+    0,
+    0,
+    0,
+    0
+   ],
+   "colors": [
+    "#E5E7EB",
+    "#9CA3AF",
+    "#FFFFFF",
+    "#111111"
+   ],
+   "blend": "screen",
+   "note": ""
+  }
+ ]
+}

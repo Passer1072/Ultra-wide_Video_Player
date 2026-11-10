@@ -1,0 +1,269 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "红金庆典 · 热烈欢迎",
+ "category": "节庆活动",
+ "description": "喜庆红底金色光斑，金字标题配印章与金色分隔线，适合迎宾、年会、开业。",
+ "palette": [
+  "#DC2626",
+  "#F59E0B",
+  "#FCD34D",
+  "#2A0204"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_bokeh_festive.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.5,
+      0.7,
+      0.6,
+      0.9,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FCD34D",
+      "#F59E0B",
+      "#FDE68A",
+      "#0A0603"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "热烈欢迎",
+     "x": 960,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "shine",
+     "loop_speed": 0.5,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "热烈欢迎",
+      "font": "Noto Sans SC",
+      "size": 170,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C8902E"
+     }
+    },
+    {
+     "type": "image",
+     "name": "金色分隔线",
+     "asset": "lib:decor/dec_divider_gold.png",
+     "x": 960,
+     "y": 620,
+     "w": 1100,
+     "h": 64,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "各位领导莅临指导",
+     "x": 960,
+     "y": 730,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "各位领导莅临指导",
+      "font": "Noto Sans SC",
+      "size": 64,
+      "weight": 700,
+      "color": "#FDE68A",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_bokeh_festive.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.5,
+      0.7,
+      0.6,
+      0.9,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FCD34D",
+      "#F59E0B",
+      "#FDE68A",
+      "#0A0603"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "image",
+     "name": "金色边框",
+     "asset": "lib:decor/dec_frame_gold.png",
+     "x": 960,
+     "y": 540,
+     "w": 1500,
+     "h": 860,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 0.9
+    },
+    {
+     "type": "text",
+     "name": "共创辉煌",
+     "x": 960,
+     "y": 500,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "共创辉煌",
+      "font": "Noto Sans SC",
+      "size": 150,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C8902E"
+     }
+    },
+    {
+     "type": "text",
+     "name": "携手同行 · 再创佳绩",
+     "x": 960,
+     "y": 660,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "携手同行 · 再创佳绩",
+      "font": "Noto Sans SC",
+      "size": 56,
+      "weight": 600,
+      "color": "#FDE68A",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "image",
+     "name": "印章",
+     "asset": "lib:decor/dec_seal_red.png",
+     "x": 1560,
+     "y": 820,
+     "w": 170,
+     "h": 170,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    }
+   ]
+  }
+ }
+}

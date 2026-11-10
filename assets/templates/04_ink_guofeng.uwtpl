@@ -1,0 +1,194 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "水墨国风 · 山水长卷",
+ "category": "文旅国风",
+ "description": "水墨山水与青绿远山，书法竖排标题配朱红印章，适合文化馆、文旅展示。",
+ "palette": [
+  "#2B2B2B",
+  "#1F4E4A",
+  "#C2302A",
+  "#F2EEE4"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_ink_mountain.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "山水有相逢",
+     "x": 520,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "山水有相逢",
+      "font": "Ma Shan Zheng",
+      "size": 150,
+      "weight": 400,
+      "color": "#1A1A1A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 4,
+      "shadow_color": "#00000022",
+      "shadow_dx": 0,
+      "shadow_dy": 2,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "image",
+     "name": "印章",
+     "asset": "lib:decor/dec_seal_red.png",
+     "x": 560,
+     "y": 880,
+     "w": 140,
+     "h": 140,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 2.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "一方水土 一方文化",
+     "x": 1380,
+     "y": 860,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "一方水土 一方文化",
+      "font": "ZCOOL XiaoWei",
+      "size": 44,
+      "weight": 400,
+      "color": "#3F3F3F",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_ink_blue.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "笔触",
+     "asset": "lib:decor/dec_brush_ink.png",
+     "x": 960,
+     "y": 470,
+     "w": 1200,
+     "h": 300,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 0.9
+    },
+    {
+     "type": "text",
+     "name": "匠心传承",
+     "x": 960,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "匠心传承",
+      "font": "Ma Shan Zheng",
+      "size": 150,
+      "weight": 400,
+      "color": "#F5F0E6",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "传承千年技艺 · 守护文化根脉",
+     "x": 960,
+     "y": 680,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "传承千年技艺 · 守护文化根脉",
+      "font": "ZCOOL XiaoWei",
+      "size": 48,
+      "weight": 400,
+      "color": "#1F4E4A",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

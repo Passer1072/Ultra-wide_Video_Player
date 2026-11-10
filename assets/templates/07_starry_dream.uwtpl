@@ -1,0 +1,206 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "星空梦境 · 探索无限",
+ "category": "沉浸氛围",
+ "description": "深邃星云与飘动星尘，冰晶白标题，营造沉浸宇宙氛围，适合科普、天文、科技馆。",
+ "palette": [
+  "#1E3A8A",
+  "#7C3AED",
+  "#0EA5E9",
+  "#01020A"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_nebula_blue.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.35,
+      1.6,
+      0.25,
+      0.8,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#A5F3FC",
+      "#C4B5FD",
+      "#FFFFFF",
+      "#020617"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "探索无限",
+     "x": 960,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 2.0,
+     "loop": "float",
+     "loop_speed": 0.3,
+     "loop_amount": 0.3,
+     "text": {
+      "text": "探索无限",
+      "font": "Noto Sans SC",
+      "size": 150,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 14,
+      "shadow_color": "#1E3A8A99",
+      "shadow_dx": 0,
+      "shadow_dy": 4,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BFDBFE"
+     }
+    },
+    {
+     "type": "text",
+     "name": "EXPLORE THE UNIV",
+     "x": 960,
+     "y": 640,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "EXPLORE THE UNIVERSE",
+      "font": "Inter",
+      "size": 44,
+      "weight": 500,
+      "color": "#C7D2FE",
+      "letter_spacing": 16,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_nebula_warm.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.35,
+      1.6,
+      0.25,
+      0.8,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FDE68A",
+      "#F9A8D4",
+      "#FFFFFF",
+      "#020617"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "image",
+     "name": "光晕",
+     "asset": "lib:decor/dec_orb_violet.png",
+     "x": 1300,
+     "y": 360,
+     "w": 600,
+     "h": 600,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "breathe",
+     "loop_speed": 0.3,
+     "loop_amount": 0.5,
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "星辰大海",
+     "x": 960,
+     "y": 600,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "星辰大海",
+      "font": "Noto Sans SC",
+      "size": 140,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 14,
+      "shadow_color": "#1E3A8A99",
+      "shadow_dx": 0,
+      "shadow_dy": 4,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BFDBFE"
+     }
+    }
+   ]
+  }
+ }
+}

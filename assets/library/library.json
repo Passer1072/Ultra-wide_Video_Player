@@ -1,0 +1,453 @@
+{
+ "version": 1,
+ "backgrounds": [
+  {
+   "id": "bg_mesh_ocean",
+   "name": "深海蓝",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_ocean.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_ocean.jpg"
+  },
+  {
+   "id": "bg_mesh_aurora",
+   "name": "极光青紫",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_aurora.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_aurora.jpg"
+  },
+  {
+   "id": "bg_mesh_sunset",
+   "name": "日落橙粉",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_sunset.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_sunset.jpg"
+  },
+  {
+   "id": "bg_mesh_forest",
+   "name": "森林绿",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_forest.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_forest.jpg"
+  },
+  {
+   "id": "bg_mesh_royal",
+   "name": "皇家紫金",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_royal.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_royal.jpg"
+  },
+  {
+   "id": "bg_mesh_china",
+   "name": "中国红",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_china.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_china.jpg"
+  },
+  {
+   "id": "bg_mesh_ice",
+   "name": "冰川白蓝",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_ice.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_ice.jpg"
+  },
+  {
+   "id": "bg_mesh_sand",
+   "name": "暖沙米白",
+   "category": "渐变",
+   "file": "backgrounds/bg_mesh_sand.jpg",
+   "thumb": "backgrounds/thumbs/bg_mesh_sand.jpg"
+  },
+  {
+   "id": "bg_bokeh_gold",
+   "name": "金色光斑",
+   "category": "光斑",
+   "file": "backgrounds/bg_bokeh_gold.jpg",
+   "thumb": "backgrounds/thumbs/bg_bokeh_gold.jpg"
+  },
+  {
+   "id": "bg_bokeh_blue",
+   "name": "蓝色光斑",
+   "category": "光斑",
+   "file": "backgrounds/bg_bokeh_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_bokeh_blue.jpg"
+  },
+  {
+   "id": "bg_bokeh_party",
+   "name": "缤纷光斑",
+   "category": "光斑",
+   "file": "backgrounds/bg_bokeh_party.jpg",
+   "thumb": "backgrounds/thumbs/bg_bokeh_party.jpg"
+  },
+  {
+   "id": "bg_bokeh_festive",
+   "name": "喜庆红金",
+   "category": "喜庆",
+   "file": "backgrounds/bg_bokeh_festive.jpg",
+   "thumb": "backgrounds/thumbs/bg_bokeh_festive.jpg"
+  },
+  {
+   "id": "bg_rays_blue",
+   "name": "蓝色光束",
+   "category": "光效",
+   "file": "backgrounds/bg_rays_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_rays_blue.jpg"
+  },
+  {
+   "id": "bg_rays_gold",
+   "name": "金色圣光",
+   "category": "光效",
+   "file": "backgrounds/bg_rays_gold.jpg",
+   "thumb": "backgrounds/thumbs/bg_rays_gold.jpg"
+  },
+  {
+   "id": "bg_rays_stage",
+   "name": "舞台追光",
+   "category": "光效",
+   "file": "backgrounds/bg_rays_stage.jpg",
+   "thumb": "backgrounds/thumbs/bg_rays_stage.jpg"
+  },
+  {
+   "id": "bg_grid_synth",
+   "name": "霓虹网格",
+   "category": "科技",
+   "file": "backgrounds/bg_grid_synth.jpg",
+   "thumb": "backgrounds/thumbs/bg_grid_synth.jpg"
+  },
+  {
+   "id": "bg_grid_cyan",
+   "name": "数字地平线",
+   "category": "科技",
+   "file": "backgrounds/bg_grid_cyan.jpg",
+   "thumb": "backgrounds/thumbs/bg_grid_cyan.jpg"
+  },
+  {
+   "id": "bg_hex_tech",
+   "name": "六边形科技",
+   "category": "科技",
+   "file": "backgrounds/bg_hex_tech.jpg",
+   "thumb": "backgrounds/thumbs/bg_hex_tech.jpg"
+  },
+  {
+   "id": "bg_hex_gold",
+   "name": "金色蜂巢",
+   "category": "科技",
+   "file": "backgrounds/bg_hex_gold.jpg",
+   "thumb": "backgrounds/thumbs/bg_hex_gold.jpg"
+  },
+  {
+   "id": "bg_rings_hud",
+   "name": "全息仪表",
+   "category": "科技",
+   "file": "backgrounds/bg_rings_hud.jpg",
+   "thumb": "backgrounds/thumbs/bg_rings_hud.jpg"
+  },
+  {
+   "id": "bg_rings_violet",
+   "name": "紫色环轨",
+   "category": "科技",
+   "file": "backgrounds/bg_rings_violet.jpg",
+   "thumb": "backgrounds/thumbs/bg_rings_violet.jpg"
+  },
+  {
+   "id": "bg_silk_blue",
+   "name": "流光丝带·蓝",
+   "category": "线条",
+   "file": "backgrounds/bg_silk_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_silk_blue.jpg"
+  },
+  {
+   "id": "bg_silk_gold",
+   "name": "流光丝带·金",
+   "category": "线条",
+   "file": "backgrounds/bg_silk_gold.jpg",
+   "thumb": "backgrounds/thumbs/bg_silk_gold.jpg"
+  },
+  {
+   "id": "bg_silk_rainbow",
+   "name": "流光丝带·彩",
+   "category": "线条",
+   "file": "backgrounds/bg_silk_rainbow.jpg",
+   "thumb": "backgrounds/thumbs/bg_silk_rainbow.jpg"
+  },
+  {
+   "id": "bg_ink_mountain",
+   "name": "水墨山水",
+   "category": "国风",
+   "file": "backgrounds/bg_ink_mountain.jpg",
+   "thumb": "backgrounds/thumbs/bg_ink_mountain.jpg"
+  },
+  {
+   "id": "bg_ink_blue",
+   "name": "青绿远山",
+   "category": "国风",
+   "file": "backgrounds/bg_ink_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_ink_blue.jpg"
+  },
+  {
+   "id": "bg_ink_night",
+   "name": "月夜远山",
+   "category": "国风",
+   "file": "backgrounds/bg_ink_night.jpg",
+   "thumb": "backgrounds/thumbs/bg_ink_night.jpg"
+  },
+  {
+   "id": "bg_nebula_blue",
+   "name": "星云·蓝紫",
+   "category": "星空",
+   "file": "backgrounds/bg_nebula_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_nebula_blue.jpg"
+  },
+  {
+   "id": "bg_nebula_warm",
+   "name": "星云·暖橙",
+   "category": "星空",
+   "file": "backgrounds/bg_nebula_warm.jpg",
+   "thumb": "backgrounds/thumbs/bg_nebula_warm.jpg"
+  },
+  {
+   "id": "bg_lowpoly_blue",
+   "name": "晶体·蓝",
+   "category": "几何",
+   "file": "backgrounds/bg_lowpoly_blue.jpg",
+   "thumb": "backgrounds/thumbs/bg_lowpoly_blue.jpg"
+  },
+  {
+   "id": "bg_lowpoly_sunset",
+   "name": "晶体·暮色",
+   "category": "几何",
+   "file": "backgrounds/bg_lowpoly_sunset.jpg",
+   "thumb": "backgrounds/thumbs/bg_lowpoly_sunset.jpg"
+  },
+  {
+   "id": "bg_lowpoly_light",
+   "name": "晶体·浅灰",
+   "category": "几何",
+   "file": "backgrounds/bg_lowpoly_light.jpg",
+   "thumb": "backgrounds/thumbs/bg_lowpoly_light.jpg"
+  },
+  {
+   "id": "bg_fluid_marble",
+   "name": "流金大理石",
+   "category": "流体",
+   "file": "backgrounds/bg_fluid_marble.jpg",
+   "thumb": "backgrounds/thumbs/bg_fluid_marble.jpg"
+  },
+  {
+   "id": "bg_fluid_ocean",
+   "name": "流体·海洋",
+   "category": "流体",
+   "file": "backgrounds/bg_fluid_ocean.jpg",
+   "thumb": "backgrounds/thumbs/bg_fluid_ocean.jpg"
+  },
+  {
+   "id": "bg_fluid_candy",
+   "name": "流体·糖果",
+   "category": "流体",
+   "file": "backgrounds/bg_fluid_candy.jpg",
+   "thumb": "backgrounds/thumbs/bg_fluid_candy.jpg"
+  },
+  {
+   "id": "bg_minimal_white",
+   "name": "简约白",
+   "category": "简约",
+   "file": "backgrounds/bg_minimal_white.jpg",
+   "thumb": "backgrounds/thumbs/bg_minimal_white.jpg"
+  },
+  {
+   "id": "bg_minimal_dark",
+   "name": "简约黑",
+   "category": "简约",
+   "file": "backgrounds/bg_minimal_dark.jpg",
+   "thumb": "backgrounds/thumbs/bg_minimal_dark.jpg"
+  },
+  {
+   "id": "bg_minimal_navy",
+   "name": "简约藏青",
+   "category": "简约",
+   "file": "backgrounds/bg_minimal_navy.jpg",
+   "thumb": "backgrounds/thumbs/bg_minimal_navy.jpg"
+  }
+ ],
+ "decor": [
+  {
+   "id": "dec_orb_blue",
+   "name": "光晕·蓝",
+   "category": "光效",
+   "file": "decor/dec_orb_blue.png",
+   "thumb": "decor/thumbs/dec_orb_blue.png",
+   "w": 800,
+   "h": 800
+  },
+  {
+   "id": "dec_orb_gold",
+   "name": "光晕·金",
+   "category": "光效",
+   "file": "decor/dec_orb_gold.png",
+   "thumb": "decor/thumbs/dec_orb_gold.png",
+   "w": 800,
+   "h": 800
+  },
+  {
+   "id": "dec_orb_violet",
+   "name": "光晕·紫",
+   "category": "光效",
+   "file": "decor/dec_orb_violet.png",
+   "thumb": "decor/thumbs/dec_orb_violet.png",
+   "w": 800,
+   "h": 800
+  },
+  {
+   "id": "dec_streak_cyan",
+   "name": "镜头光线·青",
+   "category": "光效",
+   "file": "decor/dec_streak_cyan.png",
+   "thumb": "decor/thumbs/dec_streak_cyan.png",
+   "w": 1600,
+   "h": 220
+  },
+  {
+   "id": "dec_streak_gold",
+   "name": "镜头光线·金",
+   "category": "光效",
+   "file": "decor/dec_streak_gold.png",
+   "thumb": "decor/thumbs/dec_streak_gold.png",
+   "w": 1600,
+   "h": 220
+  },
+  {
+   "id": "dec_particles_white",
+   "name": "星点粒子",
+   "category": "光效",
+   "file": "decor/dec_particles_white.png",
+   "thumb": "decor/thumbs/dec_particles_white.png",
+   "w": 1400,
+   "h": 800
+  },
+  {
+   "id": "dec_particles_gold",
+   "name": "金色粒子",
+   "category": "光效",
+   "file": "decor/dec_particles_gold.png",
+   "thumb": "decor/thumbs/dec_particles_gold.png",
+   "w": 1400,
+   "h": 800
+  },
+  {
+   "id": "dec_hud_corners",
+   "name": "科技角框",
+   "category": "科技",
+   "file": "decor/dec_hud_corners.png",
+   "thumb": "decor/thumbs/dec_hud_corners.png",
+   "w": 1200,
+   "h": 760
+  },
+  {
+   "id": "dec_ring_hud",
+   "name": "全息圆环",
+   "category": "科技",
+   "file": "decor/dec_ring_hud.png",
+   "thumb": "decor/thumbs/dec_ring_hud.png",
+   "w": 900,
+   "h": 900
+  },
+  {
+   "id": "dec_dot_panel",
+   "name": "点阵面板",
+   "category": "科技",
+   "file": "decor/dec_dot_panel.png",
+   "thumb": "decor/thumbs/dec_dot_panel.png",
+   "w": 900,
+   "h": 560
+  },
+  {
+   "id": "dec_chevrons",
+   "name": "箭头引导",
+   "category": "科技",
+   "file": "decor/dec_chevrons.png",
+   "thumb": "decor/thumbs/dec_chevrons.png",
+   "w": 900,
+   "h": 260
+  },
+  {
+   "id": "dec_divider_gold",
+   "name": "分隔线·金",
+   "category": "装饰线",
+   "file": "decor/dec_divider_gold.png",
+   "thumb": "decor/thumbs/dec_divider_gold.png",
+   "w": 1400,
+   "h": 80
+  },
+  {
+   "id": "dec_divider_white",
+   "name": "分隔线·白",
+   "category": "装饰线",
+   "file": "decor/dec_divider_white.png",
+   "thumb": "decor/thumbs/dec_divider_white.png",
+   "w": 1400,
+   "h": 80
+  },
+  {
+   "id": "dec_waves_cyan",
+   "name": "波纹线条",
+   "category": "装饰线",
+   "file": "decor/dec_waves_cyan.png",
+   "thumb": "decor/thumbs/dec_waves_cyan.png",
+   "w": 1600,
+   "h": 500
+  },
+  {
+   "id": "dec_frame_gold",
+   "name": "金色边框",
+   "category": "边框",
+   "file": "decor/dec_frame_gold.png",
+   "thumb": "decor/thumbs/dec_frame_gold.png",
+   "w": 1200,
+   "h": 720
+  },
+  {
+   "id": "dec_glass_card",
+   "name": "玻璃卡片",
+   "category": "边框",
+   "file": "decor/dec_glass_card.png",
+   "thumb": "decor/thumbs/dec_glass_card.png",
+   "w": 1000,
+   "h": 600
+  },
+  {
+   "id": "dec_brush_red",
+   "name": "毛笔笔触·红",
+   "category": "国风",
+   "file": "decor/dec_brush_red.png",
+   "thumb": "decor/thumbs/dec_brush_red.png",
+   "w": 1500,
+   "h": 380
+  },
+  {
+   "id": "dec_brush_ink",
+   "name": "毛笔笔触·墨",
+   "category": "国风",
+   "file": "decor/dec_brush_ink.png",
+   "thumb": "decor/thumbs/dec_brush_ink.png",
+   "w": 1500,
+   "h": 380
+  },
+  {
+   "id": "dec_seal_red",
+   "name": "印章",
+   "category": "国风",
+   "file": "decor/dec_seal_red.png",
+   "thumb": "decor/thumbs/dec_seal_red.png",
+   "w": 420,
+   "h": 420
+  },
+  {
+   "id": "dec_logo_placeholder",
+   "name": "Logo 占位",
+   "category": "通用",
+   "file": "decor/dec_logo_placeholder.png",
+   "thumb": "decor/thumbs/dec_logo_placeholder.png",
+   "w": 512,
+   "h": 512
+  }
+ ]
+}

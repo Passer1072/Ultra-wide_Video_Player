@@ -1,0 +1,30 @@
+#include <winver.h>
+#pragma code_page(65001)
+
+1 ICON "app.ico"
+1 24 "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404b0"
+    BEGIN
+      VALUE "CompanyName", "UltraWall"
+      VALUE "FileDescription", "UltraWall Studio 超宽幕编播器"
+      VALUE "FileVersion", "0.1.0"
+      VALUE "ProductName", "UltraWall Studio"
+      VALUE "ProductVersion", "0.1.0"
+      VALUE "OriginalFilename", "UltraWall.exe"
+      VALUE "LegalCopyright", "FFmpeg is used under the LGPL 2.1"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END

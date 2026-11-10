@@ -1,0 +1,286 @@
+"""
+Generates the built-in templates (assets/templates/*.uwtpl). Layouts are authored for a reference
+venue (walls 1920x1080, centre side areas 960x1080); the app retargets them to the current venue.
+Run:  python scripts/gen_templates.py
+"""
+import json, os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'assets', 'templates')
+WALL = [1920, 1080]
+BAR = [960, 1080]
+
+
+# ---------------------------------------------------------------------------------------------- helpers
+def text(s, x, y, size, color='#FFFFFF', weight=700, font='Noto Sans SC', spacing=0, color2=None, stroke=0, stroke_color='#00000000',
+         shadow=0, shadow_color='#00000000', dy=0, vertical=False, enter='fade', in_dur=1.0, loop='none', loop_speed=1.0, loop_amount=0.5,
+         name=None, opacity=1.0, w=0, line_height=1.2):
+    t = dict(text=s, font=font, size=size, weight=weight, color=color, letter_spacing=spacing, stroke=stroke, stroke_color=stroke_color,
+             shadow=shadow, shadow_color=shadow_color, shadow_dx=0, shadow_dy=dy, vertical=vertical, align=1, line_height=line_height)
+    if color2:
+        t['gradient'] = True
+        t['color2'] = color2
+    l = dict(type='text', name=name or s.replace('\n', ' ')[:16], x=x, y=y, opacity=opacity, anim_in=enter, in_dur=in_dur,
+             loop=loop, loop_speed=loop_speed, loop_amount=loop_amount, text=t)
+    if w:
+        l['w'] = w
+    return l
+
+
+def image(ref, x, y, w, h, name='图片', enter='fade', in_dur=1.0, loop='none', loop_speed=1.0, loop_amount=0.5, blend='normal', opacity=1.0, fit='contain'):
+    return dict(type='image', name=name, asset=ref, x=x, y=y, w=w, h=h, fit=fit, anim_in=enter, in_dur=in_dur, loop=loop,
+                loop_speed=loop_speed, loop_amount=loop_amount, blend=blend, opacity=opacity)
+
+
+def shape(x, y, w, h, color, radius=24, name='卡片', enter='fade', in_dur=0.8, opacity=1.0):
+    return dict(type='shape', name=name, x=x, y=y, w=w, h=h, shape_color=color, shape_radius=radius, anim_in=enter, in_dur=in_dur, opacity=opacity)
+
+
+def effect(kind, params, colors, w=1920, h=1080, blend='screen', opacity=1.0, name='动效'):
+    return dict(type='effect', name=name, effect=kind, x=w / 2, y=h / 2, w=w, h=h, fx=params + [0] * (8 - len(params)), fx_colors=colors,
+                blend=blend, opacity=opacity)
+
+
+def bg_image(ref):
+    return dict(type='image', asset=ref, fit='cover', c1='#05070D')
+
+
+def bg_effect(kind, params, colors):
+    return dict(type='effect', effect=kind, fx=params + [0] * (8 - len(params)), fx_colors=colors)
+
+
+def bg_grad(c1, c2, angle=90):
+    return dict(type='gradient', c1=c1, c2=c2, angle=angle)
+
+
+BLUR = dict(type='video_blur', blur_mirror=True)
+
+
+def region(bg, layers, ref=WALL):
+    return dict(ref=ref, bg=bg, layers=layers)
+
+
+def tpl(fn, name, cat, desc, palette, regions, link='none', fill=None):
+    d = {'format': 'UltraWall template', 'version': 1, 'name': name, 'category': cat, 'description': desc, 'palette': palette,
+         'wall_link': link, 'regions': regions}
+    if fill:
+        d['fill'] = fill
+    with open(os.path.join(OUT, fn + '.uwtpl'), 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+
+
+GLOW = dict(shadow=16, shadow_color='#00000099', dy=6)
+LOGO = '$logo'
+
+
+def side_brand(title, subtitle, en, title_style, sub_color='#FFFFFFB3', logo=True, y0=300):
+    ls = []
+    if logo:
+        ls.append(image(LOGO, 960, y0, 240, 240, 'Logo', enter='zoom', in_dur=0.9, loop='breathe', loop_speed=0.4, loop_amount=0.25))
+    ls.append(text(title, 960, y0 + 250, 128, **title_style, enter='slide_up', in_dur=1.2, name='主标题'))
+    if subtitle:
+        ls.append(text(subtitle, 960, y0 + 380, 52, color=sub_color, weight=500, spacing=10, enter='fade', in_dur=1.4, name='副标题'))
+    if en:
+        ls.append(text(en, 960, y0 + 470, 34, color='#FFFFFF8C', weight=500, font='Inter', spacing=12, enter='fade', in_dur=1.8, name='英文'))
+    return ls
+
+
+# ---------------------------------------------------------------------------------------------- templates
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.endswith('.uwtpl'):
+            os.remove(os.path.join(OUT, f))
+
+    blue_title = dict(color='#FFFFFF', color2='#9AD8FF', weight=900, spacing=6, **GLOW)
+    tpl('01_enterprise_blue', '企业蓝 · 品牌展厅', '企业商务', '深海蓝渐变 + 星光粒子，左墙 Logo 与企业名称，右墙品牌标语，稳重专业。',
+        ['#1E4FD8', '#0EA5E9', '#22D3EE', '#050A1A'], {
+            'left': region(bg_image('lib:backgrounds/bg_mesh_ocean.jpg'), [
+                effect('particles', [0.5, 0.6, 0.3, 0.6], ['#E0F2FE', '#93C5FD', '#FFFFFF', '#02040C'], opacity=0.6),
+                *side_brand('企业名称', '欢迎莅临指导', 'WELCOME TO OUR EXHIBITION HALL', blue_title),
+                image('lib:decor/dec_divider_white.png', 960, 860, 900, 52, '分隔线', enter='fade', in_dur=2.0, opacity=0.8)]),
+            'right': region(bg_image('lib:backgrounds/bg_mesh_ocean.jpg'), [
+                effect('particles', [0.5, 0.6, 0.3, 0.6], ['#E0F2FE', '#93C5FD', '#FFFFFF', '#02040C'], opacity=0.6),
+                image('lib:decor/dec_hud_corners.png', 960, 540, 1500, 950, '科技角框', enter='zoom', in_dur=1.0, opacity=0.7),
+                text('创新 · 引领 · 未来', 960, 470, 110, **blue_title, enter='slide_up', in_dur=1.2, loop='shine', loop_speed=0.5),
+                text('INNOVATION LEADS THE FUTURE', 960, 610, 38, color='#FFFFFF99', weight=500, font='Inter', spacing=14, in_dur=1.6)]),
+        })
+
+    tpl('02_future_tech', '未来科技 · 数字地平线', '科技', '霓虹网格地平线 + 全息圆环，青色发光大字；中墙两侧为点阵科技区域。',
+        ['#22D3EE', '#38BDF8', '#06243A', '#02060F'], {
+            'left': region(bg_image('lib:backgrounds/bg_grid_cyan.jpg'), [
+                image('lib:decor/dec_ring_hud.png', 960, 400, 640, 640, '全息圆环', loop='rotate', loop_speed=0.12, blend='screen', opacity=0.9),
+                image(LOGO, 960, 400, 200, 200, 'Logo', enter='zoom'),
+                text('未来已来', 960, 760, 140, color='#E0FFFF', weight=900, spacing=12, shadow=30, shadow_color='#22D3EEE6', enter='blur', in_dur=1.2, loop='pulse', loop_speed=0.6, loop_amount=0.3),
+                text('FUTURE IS NOW', 960, 900, 46, color='#A5F3FC', weight=700, font='Orbitron', spacing=14, in_dur=1.6)]),
+            'right': region(bg_image('lib:backgrounds/bg_hex_tech.jpg'), [
+                text('智能 · 数字 · 互联', 960, 330, 96, color='#E0FFFF', weight=800, spacing=8, shadow=26, shadow_color='#22D3EECC', enter='typewriter', in_dur=1.8),
+                shape(560, 640, 640, 280, '#0EA5E91F', 28, '数据卡片'),
+                text('100+', 560, 610, 110, color='#22D3EE', weight=900, font='Orbitron', name='数据 1'),
+                text('专利技术', 560, 710, 40, color='#FFFFFFB3', weight=500, name='数据说明 1'),
+                shape(1360, 640, 640, 280, '#0EA5E91F', 28, '数据卡片'),
+                text('30', 1360, 610, 110, color='#22D3EE', weight=900, font='Orbitron', name='数据 2'),
+                text('国家与地区', 1360, 710, 40, color='#FFFFFFB3', weight=500, name='数据说明 2')]),
+            'bar_left': region(bg_effect('dot_grid', [0.6, 0.8, 0.5, 0.9], ['#22D3EE', '#38BDF8', '#0EA5E9', '#020611']), [
+                image('lib:decor/dec_chevrons.png', 480, 540, 560, 160, '箭头', loop='pulse', loop_speed=0.8, blend='screen')], BAR),
+            'bar_right': region(bg_effect('dot_grid', [0.6, 0.8, 0.5, 0.9], ['#22D3EE', '#38BDF8', '#0EA5E9', '#020611']), [
+                text('DATA\nDRIVEN', 480, 540, 72, color='#E0FFFF', weight=800, font='Orbitron', spacing=6, shadow=20, shadow_color='#22D3EECC')], BAR),
+        })
+
+    gold = dict(color='#FFF3C4', color2='#C8902E', weight=900, spacing=8, **GLOW)
+    tpl('03_festive_red', '红金庆典 · 热烈欢迎', '节庆活动', '喜庆红底金色光斑，金字标题配印章与金色分隔线，适合迎宾、年会、开业。',
+        ['#DC2626', '#F59E0B', '#FCD34D', '#2A0204'], {
+            'left': region(bg_image('lib:backgrounds/bg_bokeh_festive.jpg'), [
+                effect('particles', [0.5, 0.7, 0.6, 0.9], ['#FCD34D', '#F59E0B', '#FDE68A', '#0A0603']),
+                text('热烈欢迎', 960, 470, 170, **gold, enter='zoom', in_dur=1.0, loop='shine', loop_speed=0.5),
+                image('lib:decor/dec_divider_gold.png', 960, 620, 1100, 64, '金色分隔线', in_dur=1.6),
+                text('各位领导莅临指导', 960, 730, 64, color='#FDE68A', weight=700, spacing=12, in_dur=1.8)]),
+            'right': region(bg_image('lib:backgrounds/bg_bokeh_festive.jpg'), [
+                effect('particles', [0.5, 0.7, 0.6, 0.9], ['#FCD34D', '#F59E0B', '#FDE68A', '#0A0603']),
+                image('lib:decor/dec_frame_gold.png', 960, 540, 1500, 860, '金色边框', in_dur=1.2, opacity=0.9),
+                text('共创辉煌', 960, 500, 150, **gold, enter='slide_up', in_dur=1.2),
+                text('携手同行 · 再创佳绩', 960, 660, 56, color='#FDE68A', weight=600, spacing=10, in_dur=1.6),
+                image('lib:decor/dec_seal_red.png', 1560, 820, 170, 170, '印章', enter='zoom', in_dur=1.8)]),
+        })
+
+    tpl('04_ink_guofeng', '水墨国风 · 山水长卷', '文旅国风', '水墨山水与青绿远山，书法竖排标题配朱红印章，适合文化馆、文旅展示。',
+        ['#2B2B2B', '#1F4E4A', '#C2302A', '#F2EEE4'], {
+            'left': region(bg_image('lib:backgrounds/bg_ink_mountain.jpg'), [
+                text('山水有相逢', 520, 470, 150, color='#1A1A1A', weight=400, font='Ma Shan Zheng', vertical=True, enter='fade', in_dur=2.0, shadow=4, shadow_color='#00000022', dy=2),
+                image('lib:decor/dec_seal_red.png', 560, 880, 140, 140, '印章', enter='zoom', in_dur=2.4),
+                text('一方水土 一方文化', 1380, 860, 44, color='#3F3F3F', weight=400, font='ZCOOL XiaoWei', spacing=10, in_dur=2.6)]),
+            'right': region(bg_image('lib:backgrounds/bg_ink_blue.jpg'), [
+                image('lib:decor/dec_brush_ink.png', 960, 470, 1200, 300, '笔触', in_dur=1.0, opacity=0.9),
+                text('匠心传承', 960, 470, 150, color='#F5F0E6', weight=400, font='Ma Shan Zheng', enter='fade', in_dur=1.6),
+                text('传承千年技艺 · 守护文化根脉', 960, 680, 48, color='#1F4E4A', weight=400, font='ZCOOL XiaoWei', spacing=8, in_dur=2.2)]),
+        })
+
+    tpl('05_luxury_gold', '奢华鎏金 · 盛大开幕', '高端奢华', '金色圣光与流金大理石，鎏金大字 + 衬线英文 + 金色边框，适合发布会、高端品牌。',
+        ['#F59E0B', '#FDE68A', '#B45309', '#0F0904'], {
+            'left': region(bg_image('lib:backgrounds/bg_rays_gold.jpg'), [
+                effect('light_sweep', [0.4, 0.4, 0.6, 0.45], ['#FBBF24', '#FDE68A', '#B45309', '#0A0603'], opacity=0.45),
+                image(LOGO, 960, 330, 220, 220, 'Logo', enter='zoom', loop='breathe', loop_speed=0.3, loop_amount=0.2),
+                text('盛大开幕', 960, 600, 160, **gold, enter='blur', in_dur=1.4, loop='shine', loop_speed=0.4),
+                text('GRAND OPENING', 960, 760, 64, color='#F5E7C6', color2='#C9A35B', weight=700, font='Cinzel', spacing=18, in_dur=1.8)]),
+            'right': region(bg_image('lib:backgrounds/bg_fluid_marble.jpg'), [
+                image('lib:decor/dec_frame_gold.png', 960, 540, 1400, 800, '金色边框', in_dur=1.2),
+                text('尊享 · 典藏', 960, 480, 130, **gold, enter='slide_up', in_dur=1.2),
+                text('Exclusive Collection', 960, 640, 54, color='#F5E7C6', weight=700, font='Playfair Display', spacing=4, in_dur=1.6)]),
+        })
+
+    tpl('06_minimal_white', '极简白 · 现代设计', '简约', '浅色简约背景，深色细体文字与细线点缀，干净克制，适合设计、科技与学术展示。',
+        ['#FAFAFA', '#E5E7EB', '#111827', '#94A3B8'], {
+            'left': region(bg_image('lib:backgrounds/bg_minimal_white.jpg'), [
+                image(LOGO, 960, 360, 180, 180, 'Logo', enter='fade', in_dur=1.2),
+                text('简约 · 而不简单', 960, 590, 96, color='#111827', weight=300, spacing=16, enter='slide_up', in_dur=1.2),
+                shape(960, 690, 120, 4, '#111827', 2, '短线', in_dur=1.6),
+                text('LESS IS MORE', 960, 770, 34, color='#6B7280', weight=500, font='Inter', spacing=18, in_dur=1.8)]),
+            'right': region(bg_image('lib:backgrounds/bg_minimal_white.jpg'), [
+                text('设计改变生活', 960, 500, 96, color='#111827', weight=700, spacing=8, enter='slide_up', in_dur=1.2),
+                text('Design for a better life', 960, 620, 44, color='#6B7280', weight=500, font='Playfair Display', in_dur=1.6)]),
+        })
+
+    ice = dict(color='#FFFFFF', color2='#BFDBFE', weight=800, spacing=10, shadow=14, shadow_color='#1E3A8A99', dy=4)
+    tpl('07_starry_dream', '星空梦境 · 探索无限', '沉浸氛围', '深邃星云与飘动星尘，冰晶白标题，营造沉浸宇宙氛围，适合科普、天文、科技馆。',
+        ['#1E3A8A', '#7C3AED', '#0EA5E9', '#01020A'], {
+            'left': region(bg_image('lib:backgrounds/bg_nebula_blue.jpg'), [
+                effect('particles', [0.35, 1.6, 0.25, 0.8], ['#A5F3FC', '#C4B5FD', '#FFFFFF', '#020617']),
+                text('探索无限', 960, 480, 150, **ice, enter='blur', in_dur=2.0, loop='float', loop_speed=0.3, loop_amount=0.3),
+                text('EXPLORE THE UNIVERSE', 960, 640, 44, color='#C7D2FE', weight=500, font='Inter', spacing=16, in_dur=2.4)]),
+            'right': region(bg_image('lib:backgrounds/bg_nebula_warm.jpg'), [
+                effect('particles', [0.35, 1.6, 0.25, 0.8], ['#FDE68A', '#F9A8D4', '#FFFFFF', '#020617']),
+                image('lib:decor/dec_orb_violet.png', 1300, 360, 600, 600, '光晕', loop='breathe', loop_speed=0.3, blend='screen'),
+                text('星辰大海', 960, 600, 140, **ice, enter='fade', in_dur=2.0)]),
+        })
+
+    tpl('08_eco_green', '自然清新 · 绿色生态', '自然生态', '森林绿渐变 + 北境极光，清新白字，适合环保、农业、生态园区展示。',
+        ['#059669', '#84CC16', '#14B8A6', '#03110B'], {
+            'left': region(bg_image('lib:backgrounds/bg_mesh_forest.jpg'), [
+                effect('aurora', [0.4, 0.5, 0.6, 0.6], ['#10B981', '#A3E635', '#06B6D4', '#020B0A'], blend='screen', opacity=0.7),
+                image(LOGO, 960, 330, 200, 200, 'Logo', enter='zoom'),
+                text('绿色 · 生态 · 未来', 960, 580, 110, color='#FFFFFF', color2='#D9F99D', weight=800, spacing=8, **GLOW, enter='slide_up', in_dur=1.2),
+                text('GREEN ECOLOGY FOR A BETTER FUTURE', 960, 720, 36, color='#ECFCCB', weight=500, font='Inter', spacing=12, in_dur=1.6)]),
+            'right': region(bg_image('lib:backgrounds/bg_mesh_forest.jpg'), [
+                effect('particles', [0.4, 0.6, 0.5, 0.6], ['#D9F99D', '#A7F3D0', '#FFFFFF', '#03110B']),
+                text('绿水青山\n就是金山银山', 960, 520, 96, color='#FFFFFF', weight=700, spacing=6, line_height=1.35, **GLOW, enter='fade', in_dur=1.6)]),
+        })
+
+    neon = dict(color='#F3E8FF', weight=900, spacing=8, shadow=30, shadow_color='#A855F7E6')
+    tpl('09_annual_gala', '年度盛典 · 舞台光束', '节庆活动', '舞台追光与彩色光束，霓虹紫光大字 + 海报英文，适合年会、颁奖、发布会。',
+        ['#C084FC', '#F472B6', '#60A5FA', '#08040F'], {
+            'left': region(bg_image('lib:backgrounds/bg_rays_stage.jpg'), [
+                effect('light_sweep', [0.9, 0.9, 0.25, 0.9], ['#C084FC', '#F472B6', '#60A5FA', '#06030C']),
+                text('2026', 960, 380, 220, color='#FFFFFF', color2='#E9D5FF', weight=900, font='Bebas Neue', spacing=20, **GLOW, enter='zoom', in_dur=1.0),
+                text('年度盛典', 960, 610, 150, **neon, enter='blur', in_dur=1.4, loop='pulse', loop_speed=0.6, loop_amount=0.3),
+                text('ANNUAL GALA', 960, 770, 72, color='#FFFFFF', weight=400, font='Bebas Neue', spacing=24, in_dur=1.8)]),
+            'right': region(bg_image('lib:backgrounds/bg_bokeh_party.jpg'), [
+                effect('particles', [0.6, 0.8, 0.5, 0.8], ['#F472B6', '#60A5FA', '#FBBF24', '#08040F']),
+                text('感恩有你 · 一路同行', 960, 480, 100, **neon, enter='slide_up', in_dur=1.2),
+                text('THANK YOU FOR BEING WITH US', 960, 620, 40, color='#F5D0FE', weight=500, font='Inter', spacing=12, in_dur=1.6)]),
+        })
+
+    teal = dict(color='#0F766E', color2='#0E7490', weight=800, spacing=6)
+    tpl('10_health_clean', '医疗健康 · 洁净科技', '医疗学术', '冰川白蓝浅色背景，深青色标题与玻璃数据卡片，适合医疗、生命科学、学术会议。',
+        ['#93C5FD', '#E0F2FE', '#0F766E', '#DCE8F5'], {
+            'left': region(bg_image('lib:backgrounds/bg_mesh_ice.jpg'), [
+                image(LOGO, 960, 330, 200, 200, 'Logo'),
+                text('守护健康 · 科技赋能', 960, 580, 100, **teal, enter='slide_up', in_dur=1.2),
+                text('HEALTH · TECHNOLOGY · CARE', 960, 710, 36, color='#475569', weight=500, font='Inter', spacing=14, in_dur=1.6)]),
+            'right': region(bg_image('lib:backgrounds/bg_mesh_ice.jpg'), [
+                shape(560, 540, 640, 380, '#FFFFFFB3', 32, '玻璃卡片'),
+                text('98%', 560, 500, 130, color='#0E7490', weight=900, font='Inter', name='数据 1'),
+                text('患者满意度', 560, 620, 44, color='#334155', weight=500, name='说明 1'),
+                shape(1360, 540, 640, 380, '#FFFFFFB3', 32, '玻璃卡片'),
+                text('24h', 1360, 500, 130, color='#0E7490', weight=900, font='Inter', name='数据 2'),
+                text('全天候服务', 1360, 620, 44, color='#334155', weight=500, name='说明 2')]),
+        })
+
+    tpl('11_neon_synth', '霓虹潮流 · 赛博之夜', '科技', '霓虹网格与紫粉落日，粉色发光标题与箭头引导，潮流感十足，适合新品、潮玩、电竞。',
+        ['#E879F9', '#F472B6', '#2B0A3D', '#0B0420'], {
+            'left': region(bg_image('lib:backgrounds/bg_grid_synth.jpg'), [
+                text('潮流之夜', 960, 360, 150, color='#FFE4F3', weight=900, spacing=10, shadow=30, shadow_color='#F472B6E6', enter='zoom', in_dur=0.9, loop='pulse', loop_speed=0.7),
+                text('NEON NIGHT', 960, 520, 90, color='#FFFFFF', weight=400, font='Bebas Neue', spacing=24, shadow=20, shadow_color='#E879F9CC')]),
+            'right': region(bg_image('lib:backgrounds/bg_grid_synth.jpg'), [
+                image('lib:decor/dec_chevrons.png', 960, 380, 820, 240, '箭头', loop='pulse', loop_speed=0.9, blend='screen'),
+                text('GAME ON', 960, 560, 120, color='#FFFFFF', weight=800, font='Orbitron', spacing=14, shadow=26, shadow_color='#E879F9E6', enter='slide_left', in_dur=1.0)]),
+        }, link='none')
+
+    gold_num = dict(color='#FDE68A', color2='#F59E0B', weight=900, font='Inter')
+    tpl('12_data_showcase', '数据大屏 · 成果展示', '企业商务', '深藏青底与玻璃卡片，大号金色数字 + 说明文字，2×2 网格展示关键成果数据。',
+        ['#0F1B33', '#F59E0B', '#FDE68A', '#070D1A'], {
+            'left': region(bg_image('lib:backgrounds/bg_minimal_navy.jpg'), [
+                text('发展成果', 960, 170, 80, color='#FFFFFF', weight=800, spacing=12, enter='fade'),
+                *[item for (x, y, num, lab) in ((560, 470, '128亿', '年度营业收入'), (1360, 470, '38%', '同比增长'), (560, 820, '5600+', '员工人数'), (1360, 820, '42', '分支机构'))
+                  for item in (shape(x, y, 680, 290, '#FFFFFF14', 28, '卡片'), text(num, x, y - 30, 120, **gold_num, enter='zoom', in_dur=1.0, name=lab + ' 数字'),
+                               text(lab, x, y + 80, 40, color='#CBD5E1', weight=500, name=lab))]]),
+            'right': region(bg_image('lib:backgrounds/bg_minimal_navy.jpg'), [
+                text('核心优势', 960, 170, 80, color='#FFFFFF', weight=800, spacing=12, enter='fade'),
+                *[item for (x, y, num, lab) in ((560, 470, '200+', '核心专利'), (1360, 470, 'TOP 10', '行业排名'), (560, 820, '30+', '合作国家'), (1360, 820, '99.9%', '交付准时率'))
+                  for item in (shape(x, y, 680, 290, '#FFFFFF14', 28, '卡片'), text(num, x, y - 30, 120, **gold_num, enter='zoom', in_dur=1.0, name=lab + ' 数字'),
+                               text(lab, x, y + 80, 40, color='#CBD5E1', weight=500, name=lab))]]),
+        })
+
+    tpl('13_immersive_blur', '纯沉浸 · 视频模糊延伸', '沉浸氛围', '左右墙与中墙两侧全部显示视频的模糊延伸，叠加轻柔星尘，三面墙与视频浑然一体。',
+        ['#3B82F6', '#A855F7', '#06B6D4', '#000000'], {
+            'left': region(BLUR, [effect('particles', [0.3, 0.8, 0.4, 0.5], ['#FFFFFF', '#E0F2FE', '#C7D2FE', '#000000'], opacity=0.8)]),
+            'right': region(BLUR, [effect('particles', [0.3, 0.8, 0.4, 0.5], ['#FFFFFF', '#E0F2FE', '#C7D2FE', '#000000'], opacity=0.8)]),
+            'bar_left': region(BLUR, [], BAR),
+            'bar_right': region(BLUR, [], BAR),
+        }, fill={'mode': 'blur', 'blur': 0.85, 'brightness': 0.7, 'saturation': 1.25, 'vignette': 0.35})
+
+    tpl('14_center_frames', '中墙边栏 · 信息双翼', '企业商务', '左右墙深海蓝品牌区；中墙两侧区域改为自定义内容，竖排欢迎语与英文，视频居中播放。',
+        ['#1E4FD8', '#0EA5E9', '#FFFFFF', '#050A1A'], {
+            'left': region(bg_image('lib:backgrounds/bg_silk_blue.jpg'), [
+                *side_brand('企业名称', '欢迎莅临指导', None, blue_title)]),
+            'right': region(bg_image('lib:backgrounds/bg_silk_blue.jpg'), [
+                text('匠心 · 品质 · 服务', 960, 520, 104, **blue_title, enter='slide_up', in_dur=1.2)]),
+            'bar_left': region(bg_grad('#0B1838', '#1E3A8A', 90), [
+                text('欢迎莅临', 480, 520, 120, color='#FFFFFF', color2='#BFDBFE', weight=800, vertical=True, spacing=16, **GLOW, enter='slide_down', in_dur=1.2)], BAR),
+            'bar_right': region(bg_grad('#0B1838', '#1E3A8A', 90), [
+                text('WELCOME', 480, 540, 96, color='#FFFFFF', weight=400, font='Bebas Neue', spacing=20, vertical=False, enter='fade', in_dur=1.4, loop='float', loop_speed=0.3, loop_amount=0.3)], BAR),
+        })
+    print('templates:', len([f for f in os.listdir(OUT) if f.endswith('.uwtpl')]))
+
+
+if __name__ == '__main__':
+    main()

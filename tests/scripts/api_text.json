@@ -1,0 +1,20 @@
+[
+  { "cmd": "set_wall_background", "args": { "wall": "left", "background": { "type": "gradient", "c1": "#101826", "c2": "#1D2B44", "angle": 90 } } },
+  { "cmd": "set_wall_background", "args": { "wall": "right", "background": { "type": "gradient", "c1": "#101826", "c2": "#1D2B44", "angle": 90 } } },
+  { "cmd": "add_text_layer", "args": { "wall": "left", "text": "企业简介", "x": 960, "y": 150, "size": 84, "weight": 800, "color": "#FFFFFF" } },
+  { "cmd": "add_text_layer", "args": { "wall": "left", "text": "我们是一家专注于数字展陈与沉浸式空间设计的创新企业，致力于用科技讲好每一个品牌故事。公司拥有一支由设计师、工程师和内容创作者组成的专业团队，服务客户遍及全国三十多个城市。\n我们坚持以用户体验为中心，把创意、技术与空间融为一体，为展厅、博物馆、商业空间和大型活动提供一站式解决方案。",
+      "x": 960, "y": 560, "size": 46, "weight": 400, "color": "#E2E8F0",
+      "properties": { "w": 1600, "text.box_mode": 1, "text.align": 3, "text.indent": 2, "text.line_height": 1.6, "text.para_before": 0, "text.para_after": 28, "anim_in": "none" } } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "左对齐 · 倾斜", "x": 960, "y": 180, "size": 64, "color": "#FFFFFF", "properties": { "w": 1600, "text.box_mode": 1, "text.align": 0, "text.italic": true, "anim_in": "none" } } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "居中对齐 · 下划线", "x": 960, "y": 330, "size": 64, "color": "#FFFFFF", "properties": { "w": 1600, "text.box_mode": 1, "text.align": 1, "text.underline": true, "anim_in": "none" } } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "右对齐 · 删除线", "x": 960, "y": 480, "size": 64, "color": "#FFFFFF", "properties": { "w": 1600, "text.box_mode": 1, "text.align": 2, "text.strike": true, "anim_in": "none" } } },
+  { "cmd": "add_shape_layer", "args": { "wall": "right", "x": 960, "y": 790, "width": 1600, "height": 360, "color": "#FFFFFF14", "radius": 20 } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "固定宽高文本框\n垂直居中", "x": 960, "y": 790, "size": 56, "color": "#FDE68A",
+      "properties": { "w": 1600, "h": 360, "text.box_mode": 2, "text.valign": 1, "text.align": 1, "text.line_height": 1.3, "anim_in": "none" } } },
+  { "cmd": "update_layer", "args": { "id": "nope", "patch": { "width": 10 } }, "expect_fail": true },
+  { "cmd": "list_layers", "args": { "wall": "left" } },
+  { "cmd": "set_wall_split", "args": { "preset": "1:3:1" } },
+  { "cmd": "list_layers", "args": { "wall": "left" } },
+  { "cmd": "set_wall_split", "args": { "left_width": 1920, "right_width": 1920 } },
+  { "cmd": "list_layers", "args": { "wall": "left" } }
+]

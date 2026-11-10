@@ -1,0 +1,409 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "未来科技 · 数字地平线",
+ "category": "科技",
+ "description": "霓虹网格地平线 + 全息圆环，青色发光大字；中墙两侧为点阵科技区域。",
+ "palette": [
+  "#22D3EE",
+  "#38BDF8",
+  "#06243A",
+  "#02060F"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_grid_cyan.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "全息圆环",
+     "asset": "lib:decor/dec_ring_hud.png",
+     "x": 960,
+     "y": 400,
+     "w": 640,
+     "h": 640,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "rotate",
+     "loop_speed": 0.12,
+     "loop_amount": 0.5,
+     "blend": "screen",
+     "opacity": 0.9
+    },
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 400,
+     "w": 200,
+     "h": 200,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "未来已来",
+     "x": 960,
+     "y": 760,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.2,
+     "loop": "pulse",
+     "loop_speed": 0.6,
+     "loop_amount": 0.3,
+     "text": {
+      "text": "未来已来",
+      "font": "Noto Sans SC",
+      "size": 140,
+      "weight": 900,
+      "color": "#E0FFFF",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 30,
+      "shadow_color": "#22D3EEE6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "FUTURE IS NOW",
+     "x": 960,
+     "y": 900,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "FUTURE IS NOW",
+      "font": "Orbitron",
+      "size": 46,
+      "weight": 700,
+      "color": "#A5F3FC",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_hex_tech.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "智能 · 数字 · 互联",
+     "x": 960,
+     "y": 330,
+     "opacity": 1.0,
+     "anim_in": "typewriter",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "智能 · 数字 · 互联",
+      "font": "Noto Sans SC",
+      "size": 96,
+      "weight": 800,
+      "color": "#E0FFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 26,
+      "shadow_color": "#22D3EECC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "shape",
+     "name": "数据卡片",
+     "x": 560,
+     "y": 640,
+     "w": 640,
+     "h": 280,
+     "shape_color": "#0EA5E91F",
+     "shape_radius": 28,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 1",
+     "x": 560,
+     "y": 610,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "100+",
+      "font": "Orbitron",
+      "size": 110,
+      "weight": 900,
+      "color": "#22D3EE",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "数据说明 1",
+     "x": 560,
+     "y": 710,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "专利技术",
+      "font": "Noto Sans SC",
+      "size": 40,
+      "weight": 500,
+      "color": "#FFFFFFB3",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "shape",
+     "name": "数据卡片",
+     "x": 1360,
+     "y": 640,
+     "w": 640,
+     "h": 280,
+     "shape_color": "#0EA5E91F",
+     "shape_radius": 28,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 2",
+     "x": 1360,
+     "y": 610,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "30",
+      "font": "Orbitron",
+      "size": 110,
+      "weight": 900,
+      "color": "#22D3EE",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "数据说明 2",
+     "x": 1360,
+     "y": 710,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "国家与地区",
+      "font": "Noto Sans SC",
+      "size": 40,
+      "weight": 500,
+      "color": "#FFFFFFB3",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "dot_grid",
+    "fx": [
+     0.6,
+     0.8,
+     0.5,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#22D3EE",
+     "#38BDF8",
+     "#0EA5E9",
+     "#020611"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "箭头",
+     "asset": "lib:decor/dec_chevrons.png",
+     "x": 480,
+     "y": 540,
+     "w": 560,
+     "h": 160,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "pulse",
+     "loop_speed": 0.8,
+     "loop_amount": 0.5,
+     "blend": "screen",
+     "opacity": 1.0
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "dot_grid",
+    "fx": [
+     0.6,
+     0.8,
+     0.5,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#22D3EE",
+     "#38BDF8",
+     "#0EA5E9",
+     "#020611"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "DATA DRIVEN",
+     "x": 480,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "DATA\nDRIVEN",
+      "font": "Orbitron",
+      "size": 72,
+      "weight": 800,
+      "color": "#E0FFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 20,
+      "shadow_color": "#22D3EECC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

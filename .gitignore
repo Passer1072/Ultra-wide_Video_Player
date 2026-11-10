@@ -1,0 +1,17 @@
+# build outputs
+/build/
+/out/
+/dist/
+# downloaded dependencies (re-create with scripts/fetch_deps.ps1)
+/deps/
+/third_party/freetype/
+# large bundled fonts are fetched too
+/assets/fonts/*.otf
+/assets/fonts/*.ttf
+/assets/certs/cacert.pem
+# test media
+/testdata/
+*.part
+.vs/
+.vscode/
+*.user

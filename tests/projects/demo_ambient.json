@@ -1,0 +1,234 @@
+{
+  "format": "uwv",
+  "version": 1,
+  "title": "图层演示",
+  "canvas": {
+    "width": 7680,
+    "height": 1080,
+    "split": [
+      1920,
+      5760
+    ],
+    "safe_margin": 60
+  },
+  "loop": true,
+  "wall_link": "none",
+  "assets": [
+    {
+      "id": "vA",
+      "type": "video",
+      "name": "clipA",
+      "src": "testdata/clipA_1080p_h264.mp4",
+      "info": {
+        "duration": 20.0,
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "has_video": true,
+        "has_audio": true
+      }
+    },
+    {
+      "id": "logo",
+      "type": "image",
+      "name": "logo",
+      "src": "res/app_256.png",
+      "info": {
+        "width": 256,
+        "height": 256
+      }
+    }
+  ],
+  "clips": [
+    {
+      "id": "c1",
+      "asset": "vA",
+      "fit": "contain",
+      "volume": 1,
+      "transition": "cut"
+    }
+  ],
+  "fill": {
+    "mode": "blur",
+    "blur": 0.7,
+    "brightness": 0.75,
+    "saturation": 1.2,
+    "zoom": 1.15,
+    "vignette": 0.35,
+    "feather": 0.02,
+    "shadow": 0.5,
+    "smooth": 0.5
+  },
+  "walls": {
+    "left": {
+      "bg": {
+        "type": "effect",
+        "effect": "aurora",
+        "fx": [
+          1,
+          0.6,
+          0.5,
+          0.9,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fx_colors": [
+          "#2B6CFF",
+          "#00D1C1",
+          "#8A5CFF",
+          "#070B18"
+        ],
+        "ambient": 0.65
+      },
+      "layers": [
+        {
+          "id": "L1",
+          "name": "Logo",
+          "type": "image",
+          "asset": "logo",
+          "x": 960,
+          "y": 330,
+          "w": 220,
+          "h": 220,
+          "anim_in": "zoom",
+          "in_dur": 1.0,
+          "loop": "float",
+          "loop_speed": 1,
+          "loop_amount": 0.5
+        },
+        {
+          "id": "L2",
+          "name": "标题",
+          "type": "text",
+          "x": 960,
+          "y": 600,
+          "anim_in": "slide_up",
+          "in_dur": 0.8,
+          "loop": "shine",
+          "text": {
+            "text": "欢迎莅临 · 智慧展厅",
+            "size": 120,
+            "weight": 900,
+            "color": "#FFFFFF",
+            "gradient": true,
+            "color2": "#8FD8FF",
+            "letter_spacing": 6,
+            "shadow": 18,
+            "shadow_color": "#00000099",
+            "shadow_dy": 6
+          }
+        },
+        {
+          "id": "L3",
+          "name": "副标题",
+          "type": "text",
+          "x": 960,
+          "y": 730,
+          "text": {
+            "text": "WELCOME TO THE SMART EXHIBITION HALL",
+            "font": "Inter",
+            "size": 40,
+            "weight": 500,
+            "color": "#FFFFFFB3",
+            "letter_spacing": 8
+          }
+        }
+      ]
+    },
+    "center": {
+      "bg": {
+        "type": "color",
+        "c1": "#000000"
+      },
+      "layers": []
+    },
+    "right": {
+      "bg": {
+        "type": "effect",
+        "effect": "particles",
+        "fx": [
+          1,
+          0.6,
+          0.6,
+          1.0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fx_colors": [
+          "#FF8A3D",
+          "#F2C94C",
+          "#FF5E7E",
+          "#120A06"
+        ],
+        "ambient": 0.65,
+        "ambient_reach": 0.45
+      },
+      "layers": [
+        {
+          "id": "R1",
+          "name": "竖排",
+          "type": "text",
+          "x": 1650,
+          "y": 540,
+          "text": {
+            "text": "创新驱动\n智领未来",
+            "size": 96,
+            "weight": 700,
+            "color": "#FFFFFF",
+            "vertical": true,
+            "letter_spacing": 18,
+            "line_height": 1.4,
+            "stroke": 2,
+            "stroke_color": "#00000066"
+          }
+        },
+        {
+          "id": "R2",
+          "name": "卡片",
+          "type": "shape",
+          "x": 700,
+          "y": 540,
+          "w": 880,
+          "h": 420,
+          "shape_color": "#FFFFFF14",
+          "shape_radius": 36
+        },
+        {
+          "id": "R3",
+          "name": "数据",
+          "type": "text",
+          "x": 700,
+          "y": 470,
+          "text": {
+            "text": "2026",
+            "font": "Inter",
+            "size": 220,
+            "weight": 700,
+            "color": "#FFFFFF",
+            "gradient": true,
+            "color2": "#FFB27A"
+          }
+        },
+        {
+          "id": "R4",
+          "name": "说明",
+          "type": "text",
+          "x": 700,
+          "y": 640,
+          "anim_in": "typewriter",
+          "in_dur": 3.0,
+          "text": {
+            "text": "年度营收突破百亿 · 同比增长 38%",
+            "size": 52,
+            "weight": 500,
+            "color": "#FFFFFFCC"
+          }
+        }
+      ]
+    }
+  }
+}

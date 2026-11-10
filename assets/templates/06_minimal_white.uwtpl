@@ -1,0 +1,190 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "极简白 · 现代设计",
+ "category": "简约",
+ "description": "浅色简约背景，深色细体文字与细线点缀，干净克制，适合设计、科技与学术展示。",
+ "palette": [
+  "#FAFAFA",
+  "#E5E7EB",
+  "#111827",
+  "#94A3B8"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_minimal_white.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 360,
+     "w": 180,
+     "h": 180,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "简约 · 而不简单",
+     "x": 960,
+     "y": 590,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "简约 · 而不简单",
+      "font": "Noto Sans SC",
+      "size": 96,
+      "weight": 300,
+      "color": "#111827",
+      "letter_spacing": 16,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "shape",
+     "name": "短线",
+     "x": 960,
+     "y": 690,
+     "w": 120,
+     "h": 4,
+     "shape_color": "#111827",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "LESS IS MORE",
+     "x": 960,
+     "y": 770,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "LESS IS MORE",
+      "font": "Inter",
+      "size": 34,
+      "weight": 500,
+      "color": "#6B7280",
+      "letter_spacing": 18,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_minimal_white.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "设计改变生活",
+     "x": 960,
+     "y": 500,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "设计改变生活",
+      "font": "Noto Sans SC",
+      "size": 96,
+      "weight": 700,
+      "color": "#111827",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "Design for a bet",
+     "x": 960,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "Design for a better life",
+      "font": "Playfair Display",
+      "size": 44,
+      "weight": 500,
+      "color": "#6B7280",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

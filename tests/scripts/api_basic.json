@@ -1,0 +1,29 @@
+[
+  { "cmd": "get_project_overview" },
+  { "cmd": "list_assets" },
+  { "cmd": "set_wall_split", "args": { "preset": "1:3:1" } },
+  { "cmd": "set_wall_split", "args": { "left_width": 1920, "right_width": 1920 } },
+  { "cmd": "set_center_fill", "args": { "fill": { "mode": "blur", "blur": 0.8, "brightness": 0.65 } } },
+  { "cmd": "set_wall_background", "args": { "wall": "left", "background": { "type": "effect", "effect": "flow_gradient", "fx_colors": ["#1E4FD8", "#0EA5E9", "#312E81", "#060B1A"] } } },
+  { "cmd": "set_wall_background", "args": { "wall": "right", "background": { "type": "gradient", "c1": "#101318", "c2": "#1A1F27", "ambient": 0.6 } } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "欢迎莅临", "x": 960, "y": 460, "size": 140, "weight": 900, "color": "#FFFFFF",
+                                       "properties": { "text.gradient": true, "text.color2": "#9AD8FF", "anim_in": "slide_up" } } },
+  { "cmd": "add_text_layer", "args": { "wall": "right", "text": "WELCOME", "x": 960, "y": 620, "size": 44, "font": "Inter", "color": "#FFFFFFB0" } },
+  { "cmd": "add_shape_layer", "args": { "wall": "left", "x": 960, "y": 540, "width": 1200, "height": 300, "color": "#FFFFFF14", "radius": 40 } },
+  { "cmd": "list_layers", "args": { "wall": "right" } },
+  { "cmd": "update_layer", "args": { "id": "does-not-exist", "patch": { "x": 1 } }, "expect_fail": true },
+  { "cmd": "update_layer", "args": { "id": "L1_x", "patch": { "anim_in": "spin" } }, "expect_fail": true },
+  { "cmd": "set_wall_split", "args": { "left_width": 9000 }, "expect_fail": true },
+  { "cmd": "get_property_schema", "args": { "kind": "fill" } },
+  { "cmd": "get_catalog" },
+  { "cmd": "describe_canvas" },
+  { "cmd": "check_layout_issues" },
+  { "cmd": "extract_palette", "args": { "source": "logo" } },
+  { "cmd": "apply_operations", "args": { "operations": [
+      { "name": "set_project_settings", "arguments": { "title": "API 测试项目", "safe_margin": 80 } },
+      { "name": "add_text_layer", "arguments": { "wall": "left", "text": "批量添加", "x": 960, "y": 540 } },
+      { "name": "save_project", "arguments": {} }
+  ] } },
+  { "cmd": "undo" },
+  { "cmd": "get_project_overview" }
+]

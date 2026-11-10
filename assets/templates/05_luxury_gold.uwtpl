@@ -1,0 +1,227 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "奢华鎏金 · 盛大开幕",
+ "category": "高端奢华",
+ "description": "金色圣光与流金大理石，鎏金大字 + 衬线英文 + 金色边框，适合发布会、高端品牌。",
+ "palette": [
+  "#F59E0B",
+  "#FDE68A",
+  "#B45309",
+  "#0F0904"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_rays_gold.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "light_sweep",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.4,
+      0.4,
+      0.6,
+      0.45,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FBBF24",
+      "#FDE68A",
+      "#B45309",
+      "#0A0603"
+     ],
+     "blend": "screen",
+     "opacity": 0.45
+    },
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 330,
+     "w": 220,
+     "h": 220,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "breathe",
+     "loop_speed": 0.3,
+     "loop_amount": 0.2,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "盛大开幕",
+     "x": 960,
+     "y": 600,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.4,
+     "loop": "shine",
+     "loop_speed": 0.4,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "盛大开幕",
+      "font": "Noto Sans SC",
+      "size": 160,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C8902E"
+     }
+    },
+    {
+     "type": "text",
+     "name": "GRAND OPENING",
+     "x": 960,
+     "y": 760,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "GRAND OPENING",
+      "font": "Cinzel",
+      "size": 64,
+      "weight": 700,
+      "color": "#F5E7C6",
+      "letter_spacing": 18,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_fluid_marble.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "金色边框",
+     "asset": "lib:decor/dec_frame_gold.png",
+     "x": 960,
+     "y": 540,
+     "w": 1400,
+     "h": 800,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "尊享 · 典藏",
+     "x": 960,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "尊享 · 典藏",
+      "font": "Noto Sans SC",
+      "size": 130,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C8902E"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Exclusive Collec",
+     "x": 960,
+     "y": 640,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "Exclusive Collection",
+      "font": "Playfair Display",
+      "size": 54,
+      "weight": 700,
+      "color": "#F5E7C6",
+      "letter_spacing": 4,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

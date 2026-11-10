@@ -1,0 +1,1026 @@
+#include "editor.h"
+#include "player_app.h"
+#include "ui_host.h"
+#include "../project/package.h"
+#include "../platform/dialogs.h"
+#include "../gfx/image.h"
+#include "../media/audio_out.h"
+#include "settings.h"
+#include "editor_ui.h"
+#include "../project/venue.h"
+#include "library.h"
+#ifdef UW_HAS_AI
+#include "../ai/agent.h"
+#endif
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+Editor *E;
+static Editor g_editor;
+
+#define UNDO_LIMIT 200
+
+/* ---- status ------------------------------------------------------------------------------- */
+void editor_status(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(E->status, sizeof E->status, fmt, ap);
+    va_end(ap);
+    ui_request_redraw();
+}
+
+/* ---- change tracking & undo ------------------------------------------------------------------- */
+static char *snapshot(void) {
+    char *s = project_to_json(E->proj, true);
+    char *c = uw_strdup(s);
+    free(s);
+    return c;
+}
+
+static void clear_vec_strings(char ***v) {
+    for (size_t i = 0; i < uw_vec_len(*v); i++) uw_free((*v)[i]);
+    uw_vec_free(*v);
+}
+
+static void reset_history(void) {
+    clear_vec_strings(&E->undo.undo);
+    clear_vec_strings(&E->undo.redo);
+    uw_free(E->clean_json);
+    E->clean_json = snapshot();
+    E->gesture_open = false;
+}
+
+void editor_changed(bool media_changed) {
+    if (!E->gesture_open && E->ai_txn == 0) {
+        /* first change of a gesture: remember the state before it */
+        if (E->clean_json) {
+            uw_vec_push(E->undo.undo, E->clean_json);
+            E->clean_json = NULL;
+            if (uw_vec_len(E->undo.undo) > UNDO_LIMIT) {
+                uw_free(E->undo.undo[0]);
+                uw_vec_remove(E->undo.undo, 0);
+            }
+        }
+        clear_vec_strings(&E->undo.redo);
+        E->gesture_open = true;
+    }
+    E->dirty = true;
+    E->last_change = uw_time_now();
+    E->canvas_dirty = true;
+    if (media_changed) E->media_dirty = true;
+    if (E->pb) playback_set_project(E->pb, E->proj, false);
+    ui_request_redraw();
+}
+
+void editor_commit(void) {
+    if (!E->gesture_open || E->ai_txn > 0) return;
+    E->gesture_open = false;
+    uw_free(E->clean_json);
+    E->clean_json = snapshot();
+}
+
+void editor_txn_begin(void) {
+    if (E->ai_txn++ == 0) {
+        editor_commit();
+        if (E->clean_json) {
+            uw_vec_push(E->undo.undo, E->clean_json);
+            E->clean_json = NULL;
+        }
+        clear_vec_strings(&E->undo.redo);
+        E->gesture_open = true;
+    }
+}
+
+void editor_txn_end(void) {
+    if (E->ai_txn > 0 && --E->ai_txn == 0) {
+        E->gesture_open = false;
+        uw_free(E->clean_json);
+        E->clean_json = snapshot();
+    }
+}
+
+static void restore_json(const char *json) {
+    UwProject *p = project_from_json(json, strlen(json), NULL, 0);
+    if (!p) return;
+    editor_replace_project(p, true);
+}
+
+void editor_replace_project(UwProject *p, bool keep_time) {
+    f64 t = editor_time();
+    UwProject *old = E->proj;
+    E->proj = p;
+    if (E->pb) {
+        playback_set_project(E->pb, p, true);
+        if (keep_time) playback_seek(E->pb, UW_MIN(t, project_timeline_duration(p) - 0.01));
+    }
+    project_free(old);
+    E->canvas_dirty = true;
+    E->media_dirty = false;
+    /* drop a selection that no longer exists */
+    if (E->sel == SEL_LAYER && !project_find_layer(p, E->sel_id, NULL, NULL)) E->sel = SEL_NONE;
+    if (E->sel == SEL_CLIP && !project_find_clip(p, E->sel_id, NULL)) E->sel = SEL_NONE;
+    if (E->sel == SEL_ASSET && !project_find_asset(p, E->sel_id)) E->sel = SEL_NONE;
+    ui_request_redraw();
+}
+
+bool editor_can_undo(void) { return uw_vec_len(E->undo.undo) > 0 || E->gesture_open; }
+bool editor_can_redo(void) { return uw_vec_len(E->undo.redo) > 0; }
+
+void editor_undo(void) {
+    editor_commit();
+    if (!uw_vec_len(E->undo.undo)) return;
+    char *prev = uw_vec_pop(E->undo.undo);
+    uw_vec_push(E->undo.redo, snapshot());
+    restore_json(prev);
+    uw_free(E->clean_json);
+    E->clean_json = prev;
+    E->dirty = true;
+    editor_status("已撤销");
+}
+
+void editor_redo(void) {
+    editor_commit();
+    if (!uw_vec_len(E->undo.redo)) return;
+    char *next = uw_vec_pop(E->undo.redo);
+    uw_vec_push(E->undo.undo, snapshot());
+    restore_json(next);
+    uw_free(E->clean_json);
+    E->clean_json = next;
+    E->dirty = true;
+    editor_status("已重做");
+}
+
+/* ---- selection ---------------------------------------------------------------------------------- */
+void editor_select(SelKind k, UwWallId wall, const char *id) {
+    E->sel = k;
+    E->sel_wall = wall;
+    snprintf(E->sel_id, UW_ID_LEN, "%s", id ? id : "");
+    if (k == SEL_WALL || k == SEL_LAYER) E->focus_wall = uw_region_is_bar(wall) ? UW_WALL_CENTER : (int)wall;
+    ui_request_redraw();
+}
+
+UwLayer *editor_sel_layer(UwWallId *wall) {
+    if (E->sel != SEL_LAYER) return NULL;
+    return project_find_layer(E->proj, E->sel_id, wall, NULL);
+}
+UwClip *editor_sel_clip(int *index) {
+    if (E->sel != SEL_CLIP) return NULL;
+    return project_find_clip(E->proj, E->sel_id, index);
+}
+UwAsset *editor_sel_asset(void) {
+    if (E->sel != SEL_ASSET) return NULL;
+    return project_find_asset(E->proj, E->sel_id);
+}
+
+/* ---- thumbnails ---------------------------------------------------------------------------------- */
+ID3D11ShaderResourceView *editor_thumb(const char *asset_id, int *w, int *h) {
+    for (size_t i = 0; i < uw_vec_len(E->thumbs); i++) {
+        Thumb *t = &E->thumbs[i];
+        if (strcmp(t->asset, asset_id) == 0) {
+            if (t->failed) return NULL;
+            if (w) *w = t->tex.w;
+            if (h) *h = t->tex.h;
+            return t->tex.srv;
+        }
+    }
+    const UwAsset *a = project_find_asset(E->proj, asset_id);
+    if (!a) return NULL;
+    Thumb th;
+    memset(&th, 0, sizeof th);
+    snprintf(th.asset, UW_ID_LEN, "%s", asset_id);
+    if (a->type == UW_ASSET_IMAGE) {
+        GfxTexture *tex = layers_image(composer_res(E->comp), E->proj, asset_id);
+        if (tex) {
+            /* share the layer texture (do not release twice): copy the handles with an extra ref */
+            th.tex = *tex;
+            ID3D11Texture2D_AddRef(th.tex.tex);
+            ID3D11ShaderResourceView_AddRef(th.tex.srv);
+        } else th.failed = true;
+    } else if (a->type == UW_ASSET_VIDEO) {
+        u8 *rgba;
+        int tw, tht;
+        UwMediaIo io;
+        const char *path;
+        bool have_io = asset_media_io(a, &io, &path);
+        f64 at = a->info.duration > 4 ? 1.5 : 0;
+        if (have_io && media_thumbnail(path, path ? NULL : &io, at, 320, 180, &rgba, &tw, &tht)) {
+            gfx_texture_create_rgba8(&th.tex, tw, tht, rgba, tw * 4, false);
+            uw_free(rgba);
+        } else th.failed = true;
+        if (have_io && !path && io.close) { /* io ownership was not taken by thumbnail */ }
+    } else {
+        th.failed = true;
+    }
+    uw_vec_push(E->thumbs, th);
+    if (th.failed) return NULL;
+    if (w) *w = th.tex.w;
+    if (h) *h = th.tex.h;
+    return th.tex.srv;
+}
+
+static void thumbs_clear(void) {
+    for (size_t i = 0; i < uw_vec_len(E->thumbs); i++) gfx_texture_release(&E->thumbs[i].tex);
+    uw_vec_clear(E->thumbs);
+}
+
+/* ---- operations ------------------------------------------------------------------------------------- */
+static UwAssetType kind_of(const char *path, const MediaInfo *mi) {
+    if (uw_is_media_ext(path, UW_FILES_FONT)) return UW_ASSET_FONT;
+    if (uw_is_media_ext(path, UW_FILES_IMAGE)) return UW_ASSET_IMAGE;
+    if (mi && mi->is_image) return UW_ASSET_IMAGE;
+    if (mi && mi->has_video) return UW_ASSET_VIDEO;
+    return UW_ASSET_AUDIO;
+}
+
+static void autosave_clear(void);
+static bool s_import_quiet;
+void editor_import_quiet(bool q) { s_import_quiet = q; }
+
+int editor_import(char **paths, int n, bool add_videos) {
+    int count = 0;
+    bool any_video = false;
+    for (int i = 0; i < n; i++) {
+        const char *path = paths[i];
+        if (!uw_is_media_ext(path, UW_FILES_MEDIA)) {
+            ui_toast(UI_TOAST_WARNING, "不支持的文件类型: %s", uw_path_filename(path));
+            continue;
+        }
+        UwAsset a;
+        memset(&a, 0, sizeof a);
+        MediaInfo mi;
+        memset(&mi, 0, sizeof mi);
+        bool font = uw_is_media_ext(path, UW_FILES_FONT);
+        bool image = uw_is_media_ext(path, UW_FILES_IMAGE);
+        if (!font && !image && !media_probe(path, NULL, &mi)) {
+            ui_toast(UI_TOAST_ERROR, "无法读取: %s", uw_path_filename(path));
+            continue;
+        }
+        a.type = kind_of(path, &mi);
+        if (a.type == UW_ASSET_IMAGE) {
+            int w, h;
+            u8 *px;
+            if (!image_load_rgba(path, &w, &h, &px)) {
+                ui_toast(UI_TOAST_ERROR, "无法读取图片: %s", uw_path_filename(path));
+                continue;
+            }
+            uw_free(px);
+            a.img_w = w;
+            a.img_h = h;
+            mi.width = w;
+            mi.height = h;
+            mi.is_image = true;
+        }
+        project_new_id(E->proj, a.type == UW_ASSET_VIDEO ? "v" : a.type == UW_ASSET_IMAGE ? "img" : a.type == UW_ASSET_FONT ? "font" : "aud", a.id);
+        a.name = uw_strdup(uw_path_filename(path));
+        a.src_path = uw_strdup(path);
+        a.size = uw_file_size(path);
+        a.info = mi;
+        uw_vec_push(E->proj->assets, a);
+        count++;
+        if (a.type == UW_ASSET_VIDEO && add_videos) {
+            editor_add_clip(a.id, -1);
+            any_video = true;
+        }
+    }
+    if (count) {
+        editor_changed(any_video);
+        editor_commit();
+        if (!s_import_quiet) ui_toast(UI_TOAST_SUCCESS, "已导入 %d 个素材", count);
+    }
+    return count;
+}
+
+UwClip *editor_add_clip(const char *asset_id, int index) {
+    const UwAsset *a = project_find_asset(E->proj, asset_id);
+    if (!a || a->type != UW_ASSET_VIDEO) return NULL;
+    UwClip c;
+    memset(&c, 0, sizeof c);
+    project_new_id(E->proj, "c", c.id);
+    snprintf(c.asset, UW_ID_LEN, "%s", asset_id);
+    c.fit = UW_FIT_CONTAIN;
+    c.scale = 1.0f;
+    c.volume = 1.0f;
+    c.transition = UW_TR_CROSSFADE;
+    c.transition_dur = 1.0;
+    c.fill = E->proj->fill;
+    size_t n = uw_vec_len(E->proj->clips);
+    if (index < 0 || (size_t)index > n) index = (int)n;
+    uw_vec_insert(E->proj->clips, (size_t)index, c);
+    editor_changed(true);
+    return &E->proj->clips[index];
+}
+
+bool editor_remove_clip(const char *id) {
+    int idx;
+    if (!project_find_clip(E->proj, id, &idx)) return false;
+    uw_vec_remove(E->proj->clips, (size_t)idx);
+    if (E->sel == SEL_CLIP && !strcmp(E->sel_id, id)) E->sel = SEL_NONE;
+    editor_changed(true);
+    return true;
+}
+
+bool editor_move_clip(const char *id, int ni) {
+    int idx;
+    UwClip *c = project_find_clip(E->proj, id, &idx);
+    if (!c) return false;
+    int n = (int)uw_vec_len(E->proj->clips);
+    ni = UW_CLAMP(ni, 0, n - 1);
+    if (ni == idx) return true;
+    UwClip tmp = *c;
+    uw_vec_remove(E->proj->clips, (size_t)idx);
+    uw_vec_insert(E->proj->clips, (size_t)ni, tmp);
+    editor_changed(true);
+    return true;
+}
+
+const UwAsset *editor_asset_for_layer_default(UwAssetType type) {
+    for (size_t i = 0; i < uw_vec_len(E->proj->assets); i++)
+        if (E->proj->assets[i].type == type) return &E->proj->assets[i];
+    return NULL;
+}
+
+UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id, const char *text) {
+    if ((int)wall < 0 || wall >= UW_REGION_COUNT) return NULL;
+    UwRect wr = project_wall_rect(E->proj, wall);
+    UwLayer l;
+    project_defaults_layer(&l, type);
+    project_new_id(E->proj, "L", l.id);
+    l.x = wr.w * 0.5f;
+    l.y = wr.h * 0.5f;
+    static const char *names[] = { "图片", "文字", "视频", "动效", "形状" };
+    l.name = uw_strdup(names[type]);
+    switch (type) {
+    case UW_LAYER_TEXT:
+        l.text.text = uw_strdup(text && text[0] ? text : "双击编辑文字");
+        l.text.font = uw_strdup("Noto Sans SC");
+        l.anim_in = UW_IN_FADE;
+        uw_free(l.name);
+        l.name = uw_strdup(text && text[0] ? text : "文字");
+        break;
+    case UW_LAYER_IMAGE:
+    case UW_LAYER_VIDEO: {
+        const UwAsset *a = asset_id ? project_find_asset(E->proj, asset_id) : NULL;
+        if (a) {
+            snprintf(l.asset, UW_ID_LEN, "%s", a->id);
+            f32 iw = (f32)(a->img_w ? a->img_w : a->info.width), ih = (f32)(a->img_h ? a->img_h : a->info.height);
+            if (iw <= 0 || ih <= 0) { iw = 400; ih = 300; }
+            f32 maxw = wr.w * 0.6f, maxh = wr.h * 0.35f;
+            f32 sc = UW_MIN(maxw / iw, maxh / ih);
+            l.w = iw * sc;
+            l.h = ih * sc;
+            uw_free(l.name);
+            l.name = uw_strdup(a->name ? a->name : names[type]);
+        } else {
+            l.w = 400;
+            l.h = 240;
+        }
+        l.fit = UW_FIT_CONTAIN;
+        l.anim_in = UW_IN_FADE;
+        break;
+    }
+    case UW_LAYER_EFFECT:
+        l.w = wr.w;
+        l.h = wr.h;
+        l.effect = UW_FX_PARTICLES;
+        l.blend = UW_BLEND_SCREEN;
+        break;
+    case UW_LAYER_SHAPE:
+        l.w = wr.w * 0.6f;
+        l.h = 280;
+        break;
+    default: break;
+    }
+    uw_vec_push(E->proj->walls[wall].layers, l);
+    UwLayer *res = &E->proj->walls[wall].layers[uw_vec_len(E->proj->walls[wall].layers) - 1];
+    editor_select(SEL_LAYER, wall, res->id);
+    editor_changed(false);
+    return res;
+}
+
+bool editor_delete_layer(const char *id) {
+    UwWallId w;
+    int idx;
+    UwLayer *l = project_find_layer(E->proj, id, &w, &idx);
+    if (!l) return false;
+    project_layer_free(l);
+    uw_vec_remove(E->proj->walls[w].layers, (size_t)idx);
+    if (E->sel == SEL_LAYER && !strcmp(E->sel_id, id)) editor_select(SEL_WALL, w, NULL);
+    editor_changed(false);
+    return true;
+}
+
+UwLayer *editor_duplicate_layer(const char *id) {
+    UwWallId w;
+    int idx;
+    UwLayer *l = project_find_layer(E->proj, id, &w, &idx);
+    if (!l) return NULL;
+    /* deep copy through JSON so owned strings / keys are duplicated */
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc_set_root(doc, layer_to_json(doc, l));
+    char *s = yyjson_mut_write(doc, 0, NULL);
+    yyjson_mut_doc_free(doc);
+    yyjson_doc *d = yyjson_read(s, strlen(s), 0);
+    UwLayer c;
+    project_defaults_layer(&c, l->type);
+    layer_from_json(&c, yyjson_doc_get_root(d), NULL, 0);
+    yyjson_doc_free(d);
+    free(s);
+    project_new_id(E->proj, "L", c.id);
+    c.x += 40;
+    c.y += 40;
+    char *nm = uw_fmt("%s 副本", c.name ? c.name : "图层");
+    uw_free(c.name);
+    c.name = nm;
+    uw_vec_insert(E->proj->walls[w].layers, (size_t)idx + 1, c);
+    UwLayer *res = &E->proj->walls[w].layers[idx + 1];
+    editor_select(SEL_LAYER, w, res->id);
+    editor_changed(false);
+    return res;
+}
+
+bool editor_move_layer(const char *id, int delta) {
+    UwWallId w;
+    int idx;
+    UwLayer *l = project_find_layer(E->proj, id, &w, &idx);
+    if (!l) return false;
+    int n = (int)uw_vec_len(E->proj->walls[w].layers);
+    int ni = UW_CLAMP(idx + delta, 0, n - 1);
+    if (ni == idx) return true;
+    UwLayer tmp = *l;
+    uw_vec_remove(E->proj->walls[w].layers, (size_t)idx);
+    uw_vec_insert(E->proj->walls[w].layers, (size_t)ni, tmp);
+    editor_changed(false);
+    return true;
+}
+
+bool editor_delete_asset(const char *id) {
+    UwAsset *a = project_find_asset(E->proj, id);
+    if (!a) return false;
+    /* remove dependent clips; layers keep a dangling reference shown as a placeholder */
+    for (int i = (int)uw_vec_len(E->proj->clips) - 1; i >= 0; i--)
+        if (!strcmp(E->proj->clips[i].asset, id)) uw_vec_remove(E->proj->clips, (size_t)i);
+    for (size_t i = 0; i < uw_vec_len(E->thumbs); i++)
+        if (!strcmp(E->thumbs[i].asset, id)) { gfx_texture_release(&E->thumbs[i].tex); uw_vec_remove(E->thumbs, i); break; }
+    size_t idx = (size_t)(a - E->proj->assets);
+    uw_free(a->name);
+    uw_free(a->src_path);
+    uw_free(a->blob);
+    uw_vec_remove(E->proj->assets, idx);
+    if (E->sel == SEL_ASSET && !strcmp(E->sel_id, id)) E->sel = SEL_NONE;
+    editor_changed(true);
+    return true;
+}
+
+void editor_set_split(int a, int b) {
+    UwProject *p = E->proj;
+    a = UW_CLAMP(a, 0, p->canvas_w);
+    b = UW_CLAMP(b, a, p->canvas_w);
+    if (a == p->split[0] && b == p->split[1]) return;
+    UwRect old[UW_REGION_COUNT];
+    for (int w = 0; w < UW_REGION_COUNT; w++) old[w] = project_wall_rect(p, (UwWallId)w);
+    p->split[0] = a;
+    p->split[1] = b;
+    /* keep every region's layout in proportion: positions follow the new width (a centred title stays
+     * centred). Sizes are left alone so dragging back and forth never drifts. */
+    for (int w = 0; w < UW_REGION_COUNT; w++) {
+        UwRect nr = project_wall_rect(p, (UwWallId)w);
+        if (old[w].w < 1 || nr.w < 1 || fabsf(nr.w - old[w].w) < 0.01f) continue;
+        f32 sx = nr.w / old[w].w;
+        UwLayer *ls = p->walls[w].layers;
+        for (size_t i = 0; i < uw_vec_len(ls); i++) {
+            ls[i].x *= sx;
+            if (ls[i].type == UW_LAYER_EFFECT && fabsf(ls[i].w - old[w].w) < 2.0f) ls[i].w = nr.w;   /* full-wall effects stay full */
+            for (size_t k = 0; k < uw_vec_len(ls[i].keys[UW_PROP_X]); k++) ls[i].keys[UW_PROP_X][k].v *= sx;
+        }
+    }
+    editor_changed(false);
+}
+
+void editor_apply_venue(const UwVenue *v) {
+    venue_apply(E->proj, v);
+    editor_changed(true);
+    editor_commit();
+    library_invalidate_previews();
+    editor_status("已应用场地「%s」", v->name);
+}
+
+/* ---- templates ---------------------------------------------------------------------------------------- */
+static void clear_side_layers(void) {
+    for (int w = 0; w < UW_WALL_COUNT; w += 2) {
+        for (size_t i = 0; i < uw_vec_len(E->proj->walls[w].layers); i++) project_layer_free(&E->proj->walls[w].layers[i]);
+        uw_vec_clear(E->proj->walls[w].layers);
+    }
+}
+
+static UwLayer *tpl_text(UwWallId w, const char *s, f32 x, f32 y, f32 size, int weight, UwColor c, const char *font, f32 ls) {
+    UwLayer *l = editor_add_layer(w, UW_LAYER_TEXT, NULL, s);
+    l->x = x;
+    l->y = y;
+    l->text.size = size;
+    l->text.weight = weight;
+    l->text.color = c;
+    l->text.letter_spacing = ls;
+    if (font) { uw_free(l->text.font); l->text.font = uw_strdup(font); }
+    return l;
+}
+
+void editor_apply_template(int which) {
+    UwProject *p = E->proj;
+    clear_side_layers();
+    UwRect L = project_wall_rect(p, UW_WALL_LEFT), R = project_wall_rect(p, UW_WALL_RIGHT);
+    const UwAsset *logo = editor_asset_for_layer_default(UW_ASSET_IMAGE);
+    UwWallBg *lb = &p->walls[UW_WALL_LEFT].bg, *rb = &p->walls[UW_WALL_RIGHT].bg;
+    p->wall_link = UW_LINK_NONE;
+    if (which == 0) {
+        /* enterprise: deep gradient, logo + title on the left, slogan on the right */
+        lb->type = UW_BG_EFFECT;
+        lb->effect = UW_FX_FLOW_GRADIENT;
+        lb->fx[0] = 0.6f; lb->fx[1] = 0.5f; lb->fx[2] = 0.5f; lb->fx[3] = 0.55f;
+        lb->fx_colors[0] = uw_hex(0x1E4FD8, 1); lb->fx_colors[1] = uw_hex(0x0EA5E9, 1);
+        lb->fx_colors[2] = uw_hex(0x312E81, 1); lb->fx_colors[3] = uw_hex(0x060B1A, 1);
+        lb->ambient = 0.0f;              /* crisp wall split; ambient is opt-in */
+        *rb = *lb;
+        if (logo) {
+            UwLayer *lg = editor_add_layer(UW_WALL_LEFT, UW_LAYER_IMAGE, logo->id, NULL);
+            lg->x = L.w * 0.5f; lg->y = L.h * 0.32f;
+            lg->anim_in = UW_IN_ZOOM; lg->in_dur = 1.0f; lg->loop = UW_LOOP_FLOAT; lg->loop_amount = 0.35f;
+        }
+        UwLayer *t = tpl_text(UW_WALL_LEFT, "欢迎莅临指导", L.w * 0.5f, L.h * 0.58f, 116, 900, uw_hex(0xFFFFFF, 1), NULL, 8);
+        t->text.gradient = true; t->text.color2 = uw_hex(0xA5D8FF, 1);
+        t->text.shadow = 16; t->text.shadow_color = uw_rgba(0, 0, 0, 0.55f); t->text.shadow_dy = 6;
+        t->anim_in = UW_IN_SLIDE_UP; t->loop = UW_LOOP_SHINE; t->loop_speed = 0.8f;
+        UwLayer *s = tpl_text(UW_WALL_LEFT, "WELCOME", L.w * 0.5f, L.h * 0.70f, 40, 500, uw_rgba(1, 1, 1, 0.7f), "Inter", 14);
+        s->anim_in = UW_IN_FADE; s->in_dur = 1.4f;
+        UwLayer *r1 = tpl_text(UW_WALL_RIGHT, "科技创新 · 引领未来", R.w * 0.5f, R.h * 0.46f, 96, 700, uw_hex(0xFFFFFF, 1), NULL, 6);
+        r1->anim_in = UW_IN_TYPEWRITER; r1->in_dur = 2.0f;
+        UwLayer *r2 = tpl_text(UW_WALL_RIGHT, "INNOVATION DRIVES THE FUTURE", R.w * 0.5f, R.h * 0.58f, 34, 500, uw_rgba(1, 1, 1, 0.65f), "Inter", 10);
+        r2->anim_in = UW_IN_FADE; r2->in_dur = 2.5f;
+    } else if (which == 1) {
+        /* immersive: ambient light + particles, the centre video spills onto the side walls */
+        lb->type = UW_BG_EFFECT;
+        lb->effect = UW_FX_PARTICLES;
+        lb->fx[0] = 0.8f; lb->fx[1] = 0.6f; lb->fx[2] = 0.5f; lb->fx[3] = 0.7f;
+        lb->fx_colors[0] = uw_hex(0x7DD3FC, 1); lb->fx_colors[1] = uw_hex(0xC4B5FD, 1);
+        lb->fx_colors[2] = uw_hex(0xFDE68A, 1); lb->fx_colors[3] = uw_hex(0x05070D, 1);
+        lb->ambient = 0.85f;
+        lb->ambient_reach = 0.7f;
+        *rb = *lb;
+        p->fill.mode = UW_FILL_BLUR;
+        p->fill.blur = 0.8f;
+        p->fill.brightness = 0.8f;
+        UwLayer *t = tpl_text(UW_WALL_LEFT, "沉浸式体验", L.w * 0.5f, L.h * 0.5f, 88, 300, uw_rgba(1, 1, 1, 0.9f), NULL, 24);
+        t->anim_in = UW_IN_BLUR; t->in_dur = 1.6f; t->loop = UW_LOOP_PULSE; t->loop_amount = 0.3f;
+        UwLayer *r = tpl_text(UW_WALL_RIGHT, "IMMERSIVE", R.w * 0.5f, R.h * 0.5f, 72, 300, uw_rgba(1, 1, 1, 0.85f), "Inter", 30);
+        r->anim_in = UW_IN_BLUR; r->in_dur = 1.6f; r->loop = UW_LOOP_PULSE; r->loop_amount = 0.3f;
+    } else {
+        /* minimal: calm solid colour, small logo and a single line */
+        lb->type = UW_BG_GRADIENT;
+        lb->c1 = uw_hex(0x101318, 1);
+        lb->c2 = uw_hex(0x1A1F27, 1);
+        lb->angle = 90;
+        lb->ambient = 0;
+        *rb = *lb;
+        if (logo) {
+            UwLayer *lg = editor_add_layer(UW_WALL_LEFT, UW_LAYER_IMAGE, logo->id, NULL);
+            lg->x = L.w * 0.5f; lg->y = L.h * 0.42f;
+            lg->w *= 0.7f; lg->h *= 0.7f;
+        }
+        tpl_text(UW_WALL_LEFT, "品牌名称", L.w * 0.5f, L.h * 0.62f, 56, 500, uw_rgba(1, 1, 1, 0.92f), NULL, 12);
+        tpl_text(UW_WALL_RIGHT, "简约 · 专注 · 品质", R.w * 0.5f, R.h * 0.5f, 56, 400, uw_rgba(1, 1, 1, 0.85f), NULL, 16);
+    }
+    editor_select(SEL_WALL, UW_WALL_LEFT, NULL);
+    editor_changed(false);
+    editor_commit();
+    static const char *names[] = { "企业展厅", "沉浸氛围", "极简" };
+    ui_toast(UI_TOAST_SUCCESS, "已应用模板「%s」", names[UW_CLAMP(which, 0, 2)]);
+}
+
+/* ---- files ----------------------------------------------------------------------------------------------- */
+static void set_package(UwPackage *pk) {
+    if (E->package) package_close((UwPackage *)E->package);
+    E->package = pk;
+    package_set_asset_source(pk);
+}
+
+static void after_load(UwProject *p, const char *path) {
+    thumbs_clear();
+    layers_res_purge(composer_res(E->comp));
+    uw_free(E->path);
+    E->path = path ? uw_strdup(path) : NULL;
+    editor_replace_project(p, false);
+    if (E->pb) playback_seek(E->pb, 0);
+    E->dirty = false;
+    E->sel = SEL_NONE;
+    reset_history();
+}
+
+bool editor_confirm_discard(void) {
+    if (!E->dirty) return true;
+    int r = MessageBoxW(E->win ? (HWND)uw_window_hwnd(E->win) : NULL, L"当前项目有未保存的修改，是否保存？", L"UltraWall Studio",
+                        MB_YESNOCANCEL | MB_ICONQUESTION);
+    if (r == IDCANCEL) return false;
+    if (r == IDYES) return editor_save(false);
+    return true;
+}
+
+bool editor_new(void) {
+    if (!editor_confirm_discard()) return false;
+    set_package(NULL);
+    UwProject *np = project_new();
+    UwVenue v;
+    venue_get_default(&v);
+    venue_apply(np, &v);
+    after_load(np, NULL);
+    editor_status("新建项目 · 场地「%s」", v.name);
+    return true;
+}
+
+bool editor_open(const char *path) {
+    char err[512] = { 0 };
+    UwProject *p = NULL;
+    UwPackage *pk = NULL;
+    if (uw_str_ends_with_ci(path, ".json")) {
+        void *data;
+        size_t size;
+        if (uw_read_file(path, &data, &size)) {
+            p = project_from_json((const char *)data, size, err, sizeof err);
+            uw_free(data);
+        }
+    } else {
+        pk = package_open(path, err, sizeof err);
+        if (pk) p = package_load_project(pk, err, sizeof err);
+    }
+    if (!p) {
+        if (pk) package_close(pk);
+        ui_toast(UI_TOAST_ERROR, "打开失败: %s", err[0] ? err : uw_path_filename(path));
+        return false;
+    }
+    set_package(pk);
+    after_load(p, pk ? path : NULL);
+    ui_toast(UI_TOAST_SUCCESS, "已打开 %s", uw_path_filename(path));
+    return true;
+}
+
+typedef struct SaveProg { f64 last; } SaveProg;
+static void save_progress(void *user, f64 frac, const char *what) {
+    SaveProg *sp = (SaveProg *)user;
+    f64 now = uw_time_now();
+    if (now - sp->last < 0.2) return;
+    sp->last = now;
+    editor_status("正在保存 %s … %d%%", what ? what : "", (int)(frac * 100));
+    if (E->win) uw_window_set_title(E->win, E->status);
+}
+
+bool editor_save_to(const char *path) {
+    editor_commit();
+    char err[512] = { 0 };
+    SaveProg sp = { 0 };
+    bool same = E->package && !uw_stricmp(package_path((UwPackage *)E->package), path);
+    if (!E->proj->title || !E->proj->title[0] || !strcmp(E->proj->title, "未命名项目")) {
+        char *nm = uw_strdup(uw_path_filename(path));
+        char *dot = strrchr(nm, '.');
+        if (dot) *dot = 0;
+        uw_free(E->proj->title);
+        E->proj->title = nm;
+    }
+    bool ok = package_save(path, E->proj, (UwPackage *)E->package, false, save_progress, &sp, err, sizeof err);
+    if (!ok) {
+        ui_toast(UI_TOAST_ERROR, "保存失败: %s", err);
+        return false;
+    }
+    /* reopen so blobs resolve from the saved file */
+    UwPackage *pk = package_open(path, err, sizeof err);
+    if (pk) set_package(pk);
+    UW_UNUSED(same);
+    uw_free(E->path);
+    E->path = uw_strdup(path);
+    E->dirty = false;
+    uw_free(E->clean_json);
+    E->clean_json = snapshot();
+    editor_status("已保存 %s", uw_path_filename(path));
+    ui_toast(UI_TOAST_SUCCESS, "已保存到 %s", uw_path_filename(path));
+    autosave_clear();
+    return true;
+}
+
+bool editor_save(bool save_as) {
+    char *path = NULL;
+    if (!save_as && E->path) path = uw_strdup(E->path);
+    else {
+        char *def = uw_fmt("%s.uwv", E->proj->title && E->proj->title[0] ? E->proj->title : "未命名项目");
+        path = uw_dialog_save(E->win ? uw_window_hwnd(E->win) : NULL, "保存项目", UW_FILES_PROJECT, def);
+        uw_free(def);
+    }
+    if (!path) return false;
+    bool ok = editor_save_to(path);
+    uw_free(path);
+    return ok;
+}
+
+/* ---- playback ------------------------------------------------------------------------------------------ */
+void editor_seek(f64 t) {
+    if (!E->pb) return;
+    playback_seek(E->pb, UW_CLAMP(t, 0.0, project_timeline_duration(E->proj)));
+    E->canvas_dirty = true;
+}
+f64 editor_time(void) {
+    if (!E->pb) return 0;
+    PlaybackStatus st;
+    playback_status(E->pb, &st);
+    return st.time;
+}
+bool editor_playing(void) {
+    if (!E->pb) return false;
+    PlaybackStatus st;
+    playback_status(E->pb, &st);
+    return st.playing;
+}
+void editor_toggle_play(void) {
+    if (E->pb) playback_toggle(E->pb);
+    E->canvas_dirty = true;
+}
+
+void editor_play_fullscreen(void) { E->want_play_fullscreen = true; }
+
+static void run_fullscreen(void) {
+    E->want_play_fullscreen = false;
+    editor_commit();
+    f64 t = editor_time();
+    playback_destroy(E->pb);
+    E->pb = NULL;
+    PlayerOptions o;
+    memset(&o, 0, sizeof o);
+    o.monitor = -1;
+    o.audio = true;
+    UwMonitor mons[16];
+    int nm = uw_monitors(mons, 16);
+    if (uw_monitor_pick_ultrawide(mons, nm) < 0) o.windowed = true;   /* no exhibition display attached */
+    player_run(E->proj, &o);
+    E->pb = playback_create(E->proj, true, NULL);
+    playback_seek(E->pb, t);
+    E->canvas_dirty = true;
+}
+
+/* ---- crash recovery: periodic snapshot of unsaved work -------------------------------------------------------- */
+static f64 s_autosave_t;
+static bool s_autosave_enabled;      /* interactive editor only (not screenshots / scripts) */
+static bool s_recover_offered;
+
+static char *autosave_path(void) {
+    char *d = uw_localappdata_dir();
+    char *p = uw_path_join(d, "autosave.uwrecover");
+    uw_free(d);
+    return p;
+}
+
+static void autosave_clear(void) {
+    char *p = autosave_path();
+    wchar_t *w = uw_utf8_to_wide(p);
+    DeleteFileW(w);
+    uw_free(w);
+    uw_free(p);
+}
+
+/* file = first line: original .uwv path (may be empty) + "\n" + project JSON */
+static void autosave_tick(f64 now) {
+    if (!s_autosave_enabled || !E->dirty || now - s_autosave_t < 30.0) return;
+    s_autosave_t = now;
+    char *js = project_to_json(E->proj, true);
+    UwStr b = { 0 };
+    uw_str_append(&b, E->path ? E->path : "");
+    uw_str_append(&b, "\n");
+    uw_str_append(&b, js);
+    char *p = autosave_path();
+    char *tmp = uw_fmt("%s.tmp", p);
+    if (uw_write_file(tmp, b.ptr, b.len)) {
+        wchar_t *wt = uw_utf8_to_wide(tmp), *wp = uw_utf8_to_wide(p);
+        MoveFileExW(wt, wp, MOVEFILE_REPLACE_EXISTING);
+        uw_free(wt);
+        uw_free(wp);
+    }
+    uw_free(tmp);
+    uw_free(p);
+    uw_str_free(&b);
+    free(js);
+}
+
+static void recover_now(void) {
+    char *p = autosave_path();
+    void *data;
+    size_t size;
+    if (uw_read_file(p, &data, &size)) {
+        char *txt = (char *)data;
+        char *nl = memchr(txt, '\n', size);
+        if (nl) {
+            *nl = 0;
+            const char *orig = txt;
+            const char *json = nl + 1;
+            if (orig[0] && uw_file_exists(orig)) editor_open(orig);     /* package blobs live in the original file */
+            char err[256];
+            UwProject *rp = project_from_json(json, size - (size_t)(json - txt), err, sizeof err);
+            if (rp) {
+                editor_replace_project(rp, false);
+                E->dirty = true;
+                ui_toast(UI_TOAST_SUCCESS, "已恢复上次未保存的工作，请尽快保存");
+            } else {
+                ui_toast(UI_TOAST_ERROR, "恢复失败：%s", err);
+            }
+        }
+        uw_free(data);
+    }
+    uw_free(p);
+    autosave_clear();
+}
+
+static void recover_dialog(void) {
+    if (!s_recover_offered && s_autosave_enabled) {
+        s_recover_offered = true;
+        char *p = autosave_path();
+        if (uw_file_exists(p)) ui_modal_open("recover");
+        uw_free(p);
+    }
+    if (!ui_modal_begin("recover", "恢复未保存的工作", 460)) return;
+    ui_paragraph("recover-t", "上次编辑时程序意外退出，发现了尚未保存的修改。要恢复吗？", FONT_REGULAR, UI_FS_BODY, g_theme.text2, 1.5f);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8) } }) {
+        ui_spacer();
+        if (ui_button("recover-no", NULL, "丢弃", UI_BTN_SECONDARY)) { autosave_clear(); ui_modal_close(); }
+        if (ui_button("recover-yes", ICON_HISTORY, "恢复", UI_BTN_PRIMARY)) { ui_modal_close(); recover_now(); }
+    }
+    ui_modal_end();
+}
+
+/* ---- host callbacks --------------------------------------------------------------------------------------- */
+static void before_ui(void *u, f64 now) {
+    UW_UNUSED(u);
+#ifdef UW_HAS_AI
+    ai_update();
+#endif
+    editor_export_tick();
+    library_tick();
+    autosave_tick(now);
+    if (E->want_play_fullscreen) run_fullscreen();
+    /* close keyboard gestures after a short idle so typing becomes one undo step */
+    if (E->gesture_open && !ui_mouse_captured() && !ui_mouse()->down[0] && now - E->last_change > 0.8) editor_commit();
+    if (E->media_dirty && E->pb) {
+        E->media_dirty = false;
+        playback_set_project(E->pb, E->proj, true);
+    }
+    if (!E->pb) return;
+    f64 t = playback_update(E->pb);
+    bool playing = editor_playing();
+    if (playing || E->canvas_dirty || fabs(t - E->preview_t) > 1e-6 || !playback_all_ready(E->pb)) {
+        ComposeFrame cf;
+        playback_compose_input(E->pb, &cf);
+        cf.draft = false;
+        gfx_target_ensure(&E->canvas, E->proj->canvas_w, E->proj->canvas_h, UW_CANVAS_FORMAT, true);
+        composer_render(E->comp, &cf, &E->canvas);
+        ID3D11DeviceContext_GenerateMips(g_gfx->ctx, E->canvas.srv);
+        E->preview_t = t;
+        bool frames_ok = true;
+        for (int i = 0; i < cf.nclips; i++) if (!cf.clips[i].frame) frames_ok = false;
+        E->canvas_dirty = !frames_ok || !playback_all_ready(E->pb);
+    }
+}
+
+static bool wants_frame(void *u) {
+    UW_UNUSED(u);
+#ifdef UW_HAS_AI
+    if (ai_busy()) return true;
+#endif
+    return editor_playing() || E->canvas_dirty || E->want_play_fullscreen || editor_export_running();
+}
+
+static void on_event(void *u, const UwEvent *e) {
+    UW_UNUSED(u);
+    if (e->type == UW_EV_DROP_FILES && e->nfiles > 0) {
+        /* a dropped project opens it; media files are imported */
+        if (e->nfiles == 1 && uw_is_media_ext(e->files[0], UW_FILES_PROJECT)) {
+            if (editor_confirm_discard()) editor_open(e->files[0]);
+        } else {
+            editor_import(e->files, e->nfiles, true);
+        }
+    }
+}
+
+static bool on_close(void *u) {
+    UW_UNUSED(u);
+    return editor_confirm_discard();
+}
+
+static void build(void *u, UwWindow *win, int w, int h) {
+    UW_UNUSED(u);
+    E->win = win;
+    editor_build_ui(w, h);
+    recover_dialog();
+}
+
+void editor_init(UwProject *initial, const char *path) {
+    memset(&g_editor, 0, sizeof g_editor);
+    E = &g_editor;
+    if (!initial) {
+        initial = project_new();
+        UwVenue v;
+        venue_get_default(&v);
+        venue_apply(initial, &v);
+    }
+    E->proj = initial;
+    E->path = path ? uw_strdup(path) : NULL;
+    E->comp = composer_create();
+    E->show_guides = true;
+    E->focus_wall = UW_WALL_LEFT;
+    E->pb = playback_create(E->proj, true, NULL);
+    E->canvas_dirty = true;
+    E->pro = g_settings.pro_mode;
+    reset_history();
+}
+
+static void ai_start(void) {
+#ifdef UW_HAS_AI
+    char *d = uw_exe_dir();
+    char *a = uw_path_join(d, "assets");
+    ai_init(a);
+    uw_free(a);
+    uw_free(d);
+#endif
+}
+
+static void ai_stop_all(void) {
+#ifdef UW_HAS_AI
+    ai_shutdown();
+#endif
+}
+
+void editor_shutdown(void) {
+    playback_destroy(E->pb);
+    thumbs_clear();
+    uw_vec_free(E->thumbs);
+    composer_destroy(E->comp);
+    gfx_target_release(&E->canvas);
+    set_package(NULL);
+    clear_vec_strings(&E->undo.undo);
+    clear_vec_strings(&E->undo.redo);
+    uw_free(E->clean_json);
+    uw_free(E->path);
+    project_free(E->proj);
+    E = NULL;
+}
+
+int editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, const char *out, int sel_kind) {
+    editor_init(NULL, NULL);
+    if (open_path) editor_open(open_path);
+    ui_set_theme(dark);
+    size_t nl = uw_vec_len(E->proj->walls[0].layers);
+    if (sel_kind == 1 && nl) editor_select(SEL_LAYER, UW_WALL_LEFT, E->proj->walls[0].layers[nl > 1 ? 1 : 0].id);
+    if (sel_kind == 2) editor_select(SEL_WALL, UW_WALL_RIGHT, NULL);
+    if (sel_kind == 3 && uw_vec_len(E->proj->clips)) editor_select(SEL_CLIP, UW_WALL_CENTER, E->proj->clips[0].id);
+    if (sel_kind == 4) E->pro = true;
+    if (sel_kind == 5) E->left_tab = 2;
+    if (sel_kind == 6) E->ai_open = true;
+    if (sel_kind == 7) editor_select(SEL_WALL, UW_ZONE_BAR_LEFT, NULL);
+    if (sel_kind == 8) editor_select(SEL_WALL, UW_WALL_CENTER, NULL);
+    if (sel_kind == 9) editor_select(SEL_WALL, UW_WALL_LEFT, NULL);
+    if (sel_kind >= 20 && sel_kind < 26) { E->left_tab = 3; library_ui_set_category(sel_kind - 20); }
+    if (sel_kind == 26) library_open_gallery();
+    if (sel_kind == 27) editor_export_open();
+    if (sel_kind >= 10 && sel_kind < 10 + SET_TAB_COUNT) editor_open_settings(sel_kind - 10);
+    ai_start();
+    editor_seek(5.0);
+    /* let decoders deliver the first frame */
+    for (int i = 0; i < 200 && (!playback_all_ready(E->pb) || E->canvas_dirty); i++) { before_ui(NULL, uw_time_now()); uw_sleep_ms(10); }
+    UiHostCallbacks cb;
+    memset(&cb, 0, sizeof cb);
+    cb.build = build;
+    cb.before_ui = before_ui;
+    int rc = ui_host_shot(&cb, w, h, scale, out);
+    library_shutdown();
+    ai_stop_all();
+    editor_export_shutdown();
+    library_shutdown();
+    autosave_clear();          /* normal exit: the user already chose save / discard */
+    s_autosave_enabled = false;
+    editor_shutdown();
+    return rc;
+}
+
+int editor_run(const char *open_path) {
+    editor_init(NULL, NULL);
+    ui_set_theme(g_settings.dark_theme);
+    ai_start();
+    s_autosave_enabled = true;
+    if (open_path) editor_open(open_path);
+    UiHostCallbacks cb;
+    memset(&cb, 0, sizeof cb);
+    cb.build = build;
+    cb.before_ui = before_ui;
+    cb.wants_frame = wants_frame;
+    cb.on_event = on_event;
+    cb.on_close = on_close;
+    int rc = ui_host_run("UltraWall Studio", &cb, 1100, 640);
+    g_settings.dark_theme = g_theme.dark;
+    g_settings.pro_mode = E->pro;
+    settings_save();
+    ai_stop_all();
+    editor_shutdown();
+    return rc;
+}

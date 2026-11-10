@@ -1,0 +1,385 @@
+/* Preset library UI: the "预设" tab in the left panel, the template gallery and the save-template dialog. */
+#include "library.h"
+#include "editor_ui.h"
+#include "../platform/dialogs.h"
+#include "../project/refl.h"
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+
+static int g_cat = LIB_TEMPLATES;
+static int g_target = -1;            /* -1 = follow the selection */
+static int g_gallery_cat;            /* 0 = all */
+static char g_tpl_name[64], g_tpl_cat[32] = "我的模板", g_tpl_desc[200];
+
+static UwWallId target(void) { return g_target >= 0 ? (UwWallId)g_target : library_default_target(); }
+
+/* ---- small building blocks ------------------------------------------------------------------------------- */
+static void caption(const char *s) { ui_text(s, FONT_REGULAR, UI_FS_SMALL, g_theme.text3); }
+
+static bool card_begin(Clay_ElementId id, UiState *st, bool selected) {
+    *st = ui_interact(id, true);
+    Clay__OpenElement();
+    Clay_ElementDeclaration d;
+    memset(&d, 0, sizeof d);
+    d.id = id;
+    d.layout.sizing = (Clay_Sizing){ CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0) };
+    d.layout.layoutDirection = CLAY_TOP_TO_BOTTOM;
+    d.layout.childGap = (uint16_t)ui_dp(4);
+    d.layout.padding = UI_PAD(4, 4, 4, 6);
+    d.backgroundColor = ui_col(ui_mix(g_theme.panel2, g_theme.panel3, st->hover_t));
+    d.cornerRadius = UI_RADIUS_ALL(9);
+    d.border = (Clay_BorderElementConfig){ ui_col(selected ? g_theme.accent : ui_mix(g_theme.border, g_theme.accent, st->hover_t * 0.7f)), { 1, 1, 1, 1, 0 } };
+    Clay__ConfigureOpenElement(d);
+    if (st->hovered) ui_set_cursor(2);
+    return true;
+}
+static void card_end(void) { Clay__CloseElement(); }
+
+static void preview_box(const char *id, ID3D11ShaderResourceView *srv, int w, int h, f32 height_dp, UwColor ph) {
+    if (srv) ui_image_cover(ui_id(id), srv, w, h, (Clay_Sizing){ CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(height_dp)) }, 6);
+    else {
+        CLAY({ .id = ui_id(id), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(height_dp)) }, .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } },
+               .backgroundColor = ui_col(ph), .cornerRadius = UI_RADIUS_ALL(6) }) {
+            ui_icon(ICON_LOADER_CIRCLE, 14, g_theme.text3);
+        }
+    }
+}
+
+static void region_picker(void) {
+    static const char *names[] = { "跟随选中", "左墙", "中墙左侧区域", "中墙（叠加）", "中墙右侧区域", "右墙" };
+    static const int map[] = { -1, UW_WALL_LEFT, UW_ZONE_BAR_LEFT, UW_WALL_CENTER, UW_ZONE_BAR_RIGHT, UW_WALL_RIGHT };
+    int cur = 0;
+    for (int i = 0; i < 6; i++) if (map[i] == g_target) cur = i;
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        ui_icon(ICON_MOUSE_POINTER_CLICK, 13, g_theme.text3);
+        ui_text("应用到", FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {
+            if (ui_dropdown("lib-target", &cur, names, 6)) g_target = map[cur];
+        }
+    }
+    if (g_target < 0) caption(ui_fmt("当前：%s", project_wall_name(target())));
+}
+
+/* ---- categories ------------------------------------------------------------------------------------------------ */
+static void list_templates(void) {
+    const Library *lib = library_get();
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+        if (ui_button_sized("lib-gallery", ICON_LAYOUT_GRID, "模板库", UI_BTN_ACCENT_SOFT, -1, 28)) { library_reload_templates(); ui_modal_open("tpl-gallery"); }
+        if (ui_button_sized("lib-savetpl", ICON_SAVE, "存为模板", UI_BTN_SECONDARY, -1, 28)) ui_modal_open("tpl-save");
+    }
+    caption("点击即可套用，Ctrl+Z 撤销。模板会按当前场地尺寸自动调整。");
+    for (int i = 0; i < lib->ntemplates; i++) {
+        const UwTemplateInfo *t = &lib->templates[i];
+        UiState st;
+        Clay_ElementId cid = ui_idi("lib-tpl", i);
+        card_begin(cid, &st, false);
+        int w, h;
+        ID3D11ShaderResourceView *srv = library_template_preview(i, &w, &h);
+        preview_box(ui_fmt("lib-tpl-p-%d", i), srv, w, h, 64, g_theme.panel3);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(4), .padding = UI_PAD(4, 4, 0, 0), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+               .clip = { .horizontal = true } }) {
+            ui_text(t->name, FONT_MEDIUM, UI_FS_LABEL, g_theme.text);
+            ui_spacer();
+            for (int k = 0; k < t->npalette; k++) {
+                UwColor c;
+                refl_color_from_hex(t->palette[k], &c);
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(9)), CLAY_SIZING_FIXED(ui_dp(9)) } }, .backgroundColor = ui_col(c), .cornerRadius = UI_RADIUS_ALL(4.5f) }) {}
+            }
+        }
+        card_end();
+        ui_tooltip_for(cid, t->desc[0] ? t->desc : t->name);
+        if (st.clicked) {
+            char err[256];
+            if (library_apply_template(t->path, err, sizeof err)) ui_toast(UI_TOAST_SUCCESS, "已套用模板「%s」，可按 Ctrl+Z 撤销", t->name);
+            else ui_toast(UI_TOAST_ERROR, "套用失败：%s", err);
+        }
+    }
+}
+
+static void grid_images(const LibImage *items, int n, bool decor) {
+    for (int i = 0; i < n; i += 2) {
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+            for (int k = i; k < i + 2; k++) {
+                if (k >= n) { CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {} continue; }
+                const LibImage *it = &items[k];
+                UiState st;
+                Clay_ElementId cid = ui_idi(decor ? "lib-dec" : "lib-bg", k);
+                card_begin(cid, &st, false);
+                int w, h;
+                ID3D11ShaderResourceView *srv = library_thumb(it->thumb, &w, &h);
+                if (decor && srv) {
+                    /* decorations: contain on a dark backdrop so transparency reads */
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(62)) }, .padding = UI_PAD_ALL(4) },
+                           .backgroundColor = ui_col(uw_hex(0x15171C, 1)), .cornerRadius = UI_RADIUS_ALL(6) }) {
+                        f32 ar = (f32)w / UW_MAX(h, 1);
+                        f32 bh = ui_dp(54), bw = UW_MIN(bh * ar, ui_dp(100));
+                        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } } }) {
+                            ui_image_cover(ui_idi("lib-dec-i", k), srv, w, h, (Clay_Sizing){ CLAY_SIZING_FIXED(bw), CLAY_SIZING_FIXED(bw / ar) }, 0);
+                        }
+                    }
+                } else {
+                    preview_box(ui_fmt("lib-bg-p-%d", k), srv, w, h, 62, g_theme.panel3);
+                }
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(3, 3, 0, 0) }, .clip = { .horizontal = true } }) {
+                    ui_text(it->name, FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+                }
+                card_end();
+                ui_tooltip_for(cid, decor ? ui_fmt("%s · %s\n点击添加到%s", it->name, it->category, project_wall_name(target()))
+                                          : ui_fmt("%s · %s\n点击设为%s背景", it->name, it->category, project_wall_name(target())));
+                if (st.clicked) {
+                    UwWallId w2 = target();
+                    if (decor) library_add_decor(k, w2);
+                    else if (w2 == UW_WALL_CENTER) ui_toast(UI_TOAST_INFO, "中墙播放视频；请把背景应用到左右墙或中墙两侧区域");
+                    else library_apply_background(k, w2);
+                }
+            }
+        }
+    }
+}
+
+static void grid_effects(void) {
+    const Library *lib = library_get();
+    int n = (int)uw_vec_len(lib->effects);
+    caption("点击设为背景；右键叠加为图层（不替换背景）。");
+    for (int i = 0; i < n; i += 2) {
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+            for (int k = i; k < i + 2; k++) {
+                if (k >= n) { CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {} continue; }
+                const LibEffect *e = &lib->effects[k];
+                UiState st;
+                Clay_ElementId cid = ui_idi("lib-fx", k);
+                card_begin(cid, &st, false);
+                int w, h;
+                ID3D11ShaderResourceView *srv = library_effect_preview(k, st.hover_t > 0.05f, &w, &h);
+                preview_box(ui_fmt("lib-fx-p-%d", k), srv, w, h, 62, e->colors[3]);
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(3, 3, 0, 0) }, .clip = { .horizontal = true } }) {
+                    ui_text(e->name, FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+                }
+                card_end();
+                UwWallId w2 = target();
+                if (st.clicked) {
+                    if (w2 == UW_WALL_CENTER) library_apply_effect(k, w2, true);
+                    else library_apply_effect(k, w2, false);
+                }
+                if (st.right_clicked) library_apply_effect(k, w2, true);
+            }
+        }
+    }
+}
+
+static void list_motions(void) {
+    const Library *lib = library_get();
+    UwWallId w;
+    UwLayer *l = editor_sel_layer(&w);
+    caption(l ? ui_fmt("应用到图层「%s」", l->name ? l->name : "") : "先选中一个图层，再点击动效");
+    for (int i = 0; i < (int)uw_vec_len(lib->motions); i++) {
+        const LibMotion *m = &lib->motions[i];
+        Clay_ElementId rid = ui_idi("lib-mo", i);
+        UiState st = ui_interact(rid, l != NULL);
+        CLAY({ .id = rid, .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(10, 8, 7, 7), .childGap = (uint16_t)ui_dp(10),
+                                      .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+               .backgroundColor = ui_col(ui_mix(g_theme.panel2, g_theme.panel3, st.hover_t)), .cornerRadius = UI_RADIUS_ALL(8) }) {
+            ui_icon(ICON_WAND_SPARKLES, 14, l ? g_theme.accent : g_theme.text3);
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(1) }, .clip = { .horizontal = true } }) {
+                ui_text(m->name, FONT_MEDIUM, UI_FS_LABEL, l ? g_theme.text : g_theme.text3);
+                ui_text(m->desc, FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+            }
+        }
+        if (st.clicked && l) { library_apply_motion(i, l); ui_toast(UI_TOAST_SUCCESS, "已应用「%s」", m->name); }
+    }
+}
+
+static void list_textstyles(void) {
+    const Library *lib = library_get();
+    UwWallId w;
+    UwLayer *l = editor_sel_layer(&w);
+    bool text_sel = l && l->type == UW_LAYER_TEXT;
+    caption(text_sel ? "点击替换选中文字的样式" : ui_fmt("点击在%s添加艺术字", project_wall_name(target())));
+    for (int i = 0; i < (int)uw_vec_len(lib->styles); i++) {
+        const LibTextStyle *s = &lib->styles[i];
+        UiState st;
+        Clay_ElementId cid = ui_idi("lib-ts", i);
+        card_begin(cid, &st, false);
+        int pw, ph;
+        ID3D11ShaderResourceView *srv = library_textstyle_preview(i, &pw, &ph);
+        preview_box(ui_fmt("lib-ts-p-%d", i), srv, pw, ph, 58, g_theme.panel3);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(4, 4, 0, 0), .childGap = (uint16_t)ui_dp(6) }, .clip = { .horizontal = true } }) {
+            ui_text(s->name, FONT_MEDIUM, UI_FS_SMALL, g_theme.text2);
+            ui_spacer();
+            ui_text(s->category, FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+        }
+        card_end();
+        if (st.clicked) {
+            UwLayer *nl = library_apply_textstyle(i, text_sel ? l : NULL, text_sel ? w : target());
+            if (nl && !text_sel) editor_select(SEL_LAYER, target(), nl->id);
+        }
+    }
+}
+
+void library_panel(void) {
+    static const char *cats[] = { "模板", "背景", "特效", "动效", "艺术字", "装饰" };
+    static const char *icons[] = { ICON_LAYOUT_TEMPLATE, ICON_IMAGES, ICON_SPARKLES, ICON_WAND_SPARKLES, ICON_TYPE_OUTLINE, ICON_SHAPES };
+    for (int row = 0; row < 2; row++) {
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(4) } }) {
+            for (int k = row * 3; k < row * 3 + 3; k++) {
+                Clay_ElementId id = ui_idi("lib-cat", k);
+                UiState st = ui_interact(id, true);
+                if (st.clicked) g_cat = k;
+                bool sel = g_cat == k;
+                CLAY({ .id = id, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(28)) }, .childGap = (uint16_t)ui_dp(4),
+                                             .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } },
+                       .backgroundColor = ui_col(sel ? g_theme.accent_soft : ui_mix(g_theme.panel2, g_theme.panel3, st.hover_t)), .cornerRadius = UI_RADIUS_ALL(7) }) {
+                    ui_icon(icons[k], 12, sel ? (g_theme.dark ? g_theme.accent_hover : g_theme.accent) : g_theme.text3);
+                    ui_text(cats[k], sel ? FONT_SEMIBOLD : FONT_REGULAR, UI_FS_SMALL, sel ? g_theme.text : g_theme.text2);
+                }
+            }
+        }
+    }
+    if (g_cat != LIB_TEMPLATES && g_cat != LIB_MOTIONS) region_picker();
+    ui_spacer_px(2);
+    const Library *lib = library_get();
+    switch (g_cat) {
+    case LIB_TEMPLATES: list_templates(); break;
+    case LIB_BACKGROUNDS: grid_images(lib->backgrounds, (int)uw_vec_len(lib->backgrounds), false); break;
+    case LIB_EFFECTS: grid_effects(); break;
+    case LIB_MOTIONS: list_motions(); break;
+    case LIB_TEXTSTYLES: list_textstyles(); break;
+    default: grid_images(lib->decor, (int)uw_vec_len(lib->decor), true); break;
+    }
+}
+
+/* ---- template gallery (modal) ------------------------------------------------------------------------------------ */
+void library_dialogs(void) {
+    if (ui_modal_begin("tpl-gallery", "模板库", 1060)) {
+        const Library *lib = library_get();
+        /* category chips */
+        const char *cats[24];
+        int nc = 0;
+        cats[nc++] = "全部";
+        for (int i = 0; i < lib->ntemplates && nc < 24; i++) {
+            bool seen = false;
+            for (int k = 1; k < nc; k++) if (!strcmp(cats[k], lib->templates[i].category)) seen = true;
+            if (!seen) cats[nc++] = lib->templates[i].category;
+        }
+        if (g_gallery_cat >= nc) g_gallery_cat = 0;
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            for (int k = 0; k < nc; k++) {
+                Clay_ElementId id = ui_idi("gal-cat", k);
+                UiState st = ui_interact(id, true);
+                if (st.clicked) g_gallery_cat = k;
+                bool sel = g_gallery_cat == k;
+                CLAY({ .id = id, .layout = { .sizing = { UI_FIT, CLAY_SIZING_FIXED(ui_dp(28)) }, .padding = UI_PAD(12, 12, 0, 0), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+                       .backgroundColor = ui_col(sel ? g_theme.accent_soft : ui_mix(g_theme.panel2, g_theme.panel3, st.hover_t)), .cornerRadius = UI_RADIUS_ALL(14) }) {
+                    ui_text(cats[k], sel ? FONT_SEMIBOLD : FONT_REGULAR, UI_FS_SMALL, sel ? g_theme.text : g_theme.text2);
+                }
+            }
+            ui_spacer();
+            if (ui_button("gal-import", ICON_FILE_DOWN, "导入…", UI_BTN_GHOST)) {
+                char **ps = uw_dialog_open(E->win ? uw_window_hwnd(E->win) : NULL, "导入模板", UW_FILES_TEMPLATE, true);
+                if (ps) {
+                    int ok = 0;
+                    for (size_t i = 0; i < uw_vec_len(ps); i++) ok += template_import(ps[i], NULL, 0);
+                    uw_free_paths(ps);
+                    library_reload_templates();
+                    ui_toast(ok ? UI_TOAST_SUCCESS : UI_TOAST_ERROR, ok ? "已导入 %d 个模板" : "不是有效的模板文件", ok);
+                }
+            }
+            if (ui_button("gal-folder", ICON_FOLDER_OPEN, "我的模板文件夹", UI_BTN_GHOST)) {
+                char *d = template_user_dir();
+                wchar_t *w = uw_utf8_to_wide(d);
+                ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+                uw_free(w);
+                uw_free(d);
+            }
+            if (ui_button("gal-save", ICON_SAVE, "保存当前为模板", UI_BTN_SECONDARY)) ui_modal_open("tpl-save");
+        }
+        CLAY({ .id = CLAY_ID("gal-body"), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(560)) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
+                                                      .childGap = (uint16_t)ui_dp(10), .padding = UI_PAD(0, 6, 2, 6) },
+               .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
+            int shown[128], ns = 0;
+            for (int i = 0; i < lib->ntemplates; i++)
+                if (g_gallery_cat == 0 || !strcmp(lib->templates[i].category, cats[g_gallery_cat])) shown[ns++] = i;
+            for (int r = 0; r < ns; r += 3) {
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(10) } }) {
+                    for (int c = r; c < r + 3; c++) {
+                        if (c >= ns) { CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {} continue; }
+                        int i = shown[c];
+                        const UwTemplateInfo *t = &lib->templates[i];
+                        UiState st;
+                        card_begin(ui_idi("gal-card", i), &st, false);
+                        int w, h;
+                        ID3D11ShaderResourceView *srv = library_template_preview(i, &w, &h);
+                        preview_box(ui_fmt("gal-p-%d", i), srv, w, h, 92, g_theme.panel3);
+                        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .padding = UI_PAD(6, 6, 2, 2), .childGap = (uint16_t)ui_dp(3) } }) {
+                            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                                ui_text(t->name, FONT_SEMIBOLD, UI_FS_BODY, g_theme.text);
+                                ui_spacer();
+                                if (t->user) ui_badge("我的", g_theme.accent_soft, g_theme.dark ? g_theme.accent_hover : g_theme.accent);
+                                else ui_badge(t->category, g_theme.panel3, g_theme.text3);
+                            }
+                            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(36)) } }, .clip = { .vertical = true } }) {
+                                ui_paragraph(ui_fmt("gal-d-%d", i), t->desc[0] ? t->desc : "自定义模板", FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+                            }
+                            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                                for (int k = 0; k < t->npalette; k++) {
+                                    UwColor col;
+                                    refl_color_from_hex(t->palette[k], &col);
+                                    CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(12)), CLAY_SIZING_FIXED(ui_dp(12)) } }, .backgroundColor = ui_col(col), .cornerRadius = UI_RADIUS_ALL(6) }) {}
+                                }
+                                ui_spacer();
+                                if (t->user && ui_icon_button(ui_fmt("gal-del-%d", i), ICON_TRASH_2, "删除这个模板", false)) {
+                                    template_delete(t->path);
+                                    library_reload_templates();
+                                }
+                                if (ui_button_sized(ui_fmt("gal-use-%d", i), ICON_CHECK, "套用", UI_BTN_PRIMARY, 0, 26)) {
+                                    char err[256];
+                                    if (library_apply_template(t->path, err, sizeof err)) {
+                                        ui_toast(UI_TOAST_SUCCESS, "已套用模板「%s」，可按 Ctrl+Z 撤销", t->name);
+                                        ui_modal_close();
+                                    } else ui_toast(UI_TOAST_ERROR, "套用失败：%s", err);
+                                }
+                            }
+                        }
+                        card_end();
+                    }
+                }
+            }
+        }
+        caption("模板只替换左右墙、中墙两侧区域（以及模板包含的中墙叠加层）的背景和图层，不影响播放列表。所有模板按「设置 › 场地配置」中的尺寸自动适配。");
+        ui_modal_end();
+    }
+    if (ui_modal_begin("tpl-save", "保存为模板", 520)) {
+        ui_paragraph("tpl-save-hint", "把当前左右墙、中墙两侧区域与中墙叠加层的背景和图层保存为模板。图片会一并打包进模板文件，换电脑后也能使用；视频背景只记录文件位置。",
+                     FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
+        ui_prop_begin("模板名称");
+        ui_text_input("tpl-name", g_tpl_name, sizeof g_tpl_name, "例如：公司标准迎宾");
+        ui_prop_end();
+        ui_prop_begin("分类");
+        ui_text_input("tpl-cat", g_tpl_cat, sizeof g_tpl_cat, "我的模板");
+        ui_prop_end();
+        ui_prop_begin("说明");
+        ui_text_input("tpl-desc", g_tpl_desc, sizeof g_tpl_desc, "可选");
+        ui_prop_end();
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8) } }) {
+            ui_spacer();
+            if (ui_button("tpl-cancel", NULL, "取消", UI_BTN_SECONDARY)) ui_modal_close();
+            if (ui_button("tpl-ok", ICON_SAVE, "保存", g_tpl_name[0] ? UI_BTN_PRIMARY : UI_BTN_SECONDARY) && g_tpl_name[0]) {
+                char path[260], err[256];
+                if (template_save_from_project(E->proj, g_tpl_name, g_tpl_cat, g_tpl_desc, path, sizeof path, err, sizeof err)) {
+                    ui_toast(UI_TOAST_SUCCESS, "已保存模板「%s」", g_tpl_name);
+                    library_reload_templates();
+                    g_tpl_name[0] = 0;
+                    g_tpl_desc[0] = 0;
+                    ui_modal_close();
+                } else ui_toast(UI_TOAST_ERROR, "保存失败：%s", err);
+            }
+        }
+        ui_modal_end();
+    }
+}
+
+void library_ui_set_category(int c) { g_cat = UW_CLAMP(c, 0, LIB_CAT_COUNT - 1); }
+
+void library_open_gallery(void) { library_reload_templates(); ui_modal_open("tpl-gallery"); }

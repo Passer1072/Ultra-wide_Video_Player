@@ -1,0 +1,148 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "霓虹潮流 · 赛博之夜",
+ "category": "科技",
+ "description": "霓虹网格与紫粉落日，粉色发光标题与箭头引导，潮流感十足，适合新品、潮玩、电竞。",
+ "palette": [
+  "#E879F9",
+  "#F472B6",
+  "#2B0A3D",
+  "#0B0420"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_grid_synth.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "潮流之夜",
+     "x": 960,
+     "y": 360,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 0.9,
+     "loop": "pulse",
+     "loop_speed": 0.7,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "潮流之夜",
+      "font": "Noto Sans SC",
+      "size": 150,
+      "weight": 900,
+      "color": "#FFE4F3",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 30,
+      "shadow_color": "#F472B6E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "NEON NIGHT",
+     "x": 960,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "NEON NIGHT",
+      "font": "Bebas Neue",
+      "size": 90,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 24,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 20,
+      "shadow_color": "#E879F9CC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_grid_synth.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "箭头",
+     "asset": "lib:decor/dec_chevrons.png",
+     "x": 960,
+     "y": 380,
+     "w": 820,
+     "h": 240,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "pulse",
+     "loop_speed": 0.9,
+     "loop_amount": 0.5,
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "GAME ON",
+     "x": 960,
+     "y": 560,
+     "opacity": 1.0,
+     "anim_in": "slide_left",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "GAME ON",
+      "font": "Orbitron",
+      "size": 120,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 26,
+      "shadow_color": "#E879F9E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,245 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "年度盛典 · 舞台光束",
+ "category": "节庆活动",
+ "description": "舞台追光与彩色光束，霓虹紫光大字 + 海报英文，适合年会、颁奖、发布会。",
+ "palette": [
+  "#C084FC",
+  "#F472B6",
+  "#60A5FA",
+  "#08040F"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_rays_stage.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "light_sweep",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.9,
+      0.9,
+      0.25,
+      0.9,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#C084FC",
+      "#F472B6",
+      "#60A5FA",
+      "#06030C"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "2026",
+     "x": 960,
+     "y": 380,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "2026",
+      "font": "Bebas Neue",
+      "size": 220,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 20,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#E9D5FF"
+     }
+    },
+    {
+     "type": "text",
+     "name": "年度盛典",
+     "x": 960,
+     "y": 610,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.4,
+     "loop": "pulse",
+     "loop_speed": 0.6,
+     "loop_amount": 0.3,
+     "text": {
+      "text": "年度盛典",
+      "font": "Noto Sans SC",
+      "size": 150,
+      "weight": 900,
+      "color": "#F3E8FF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 30,
+      "shadow_color": "#A855F7E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "ANNUAL GALA",
+     "x": 960,
+     "y": 770,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "ANNUAL GALA",
+      "font": "Bebas Neue",
+      "size": 72,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 24,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_bokeh_party.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.6,
+      0.8,
+      0.5,
+      0.8,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#F472B6",
+      "#60A5FA",
+      "#FBBF24",
+      "#08040F"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "感恩有你 · 一路同行",
+     "x": 960,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "感恩有你 · 一路同行",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 900,
+      "color": "#F3E8FF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 30,
+      "shadow_color": "#A855F7E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "THANK YOU FOR BE",
+     "x": 960,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "THANK YOU FOR BEING WITH US",
+      "font": "Inter",
+      "size": 40,
+      "weight": 500,
+      "color": "#F5D0FE",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

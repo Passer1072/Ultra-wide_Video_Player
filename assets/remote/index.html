@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<title>超宽幕遥控</title>
+<style>
+  :root{--bg:#0e1014;--panel:#16191f;--panel2:#1e222a;--border:#272b34;--text:#e9ebef;--text2:#a2a8b3;--text3:#6a7180;--accent:#4c8dff;--danger:#f2555a;--ok:#2fc48d;--warn:#f2a93b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+  .wrap{max-width:560px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;gap:10px;margin:4px 2px 16px}
+  header .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3f7cff,#22d3c5)}
+  header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.3px}
+  header .dot{margin-left:auto;font-size:12px;color:var(--text3);display:flex;align-items:center;gap:6px}
+  header .dot i{width:8px;height:8px;border-radius:50%;background:var(--text3);display:inline-block}
+  header .dot.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px}
+  .title{font-size:18px;font-weight:700;margin:0 0 4px;word-break:break-all}
+  .sub{color:var(--text2);font-size:13px}
+  .bar{height:6px;border-radius:3px;background:var(--panel2);margin:14px 0 6px;overflow:hidden}
+  .bar>div{height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .4s}
+  .times{display:flex;justify-content:space-between;color:var(--text3);font-size:12px;font-variant-numeric:tabular-nums}
+  .transport{display:flex;justify-content:center;align-items:center;gap:18px;margin:6px 0 2px}
+  button{font:inherit;color:inherit;border:0;cursor:pointer}
+  .round{width:58px;height:58px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);display:grid;place-items:center}
+  .round.big{width:78px;height:78px;background:var(--accent);border-color:transparent;box-shadow:0 8px 24px rgba(76,141,255,.35)}
+  .round svg{width:24px;height:24px;fill:currentColor}
+  .round.big svg{width:32px;height:32px}
+  .round:active{transform:scale(.95)}
+  .row{display:flex;gap:10px}
+  .btn{flex:1;height:48px;border-radius:12px;background:var(--panel2);border:1px solid var(--border);font-weight:600}
+  .btn.on{background:rgba(76,141,255,.16);border-color:rgba(76,141,255,.6);color:#8fb6ff}
+  .btn.danger.on{background:rgba(242,85,90,.15);border-color:rgba(242,85,90,.6);color:#ff8a8e}
+  .vol{display:flex;align-items:center;gap:12px}
+  input[type=range]{flex:1;accent-color:var(--accent);height:30px}
+  .lbl{font-size:12px;color:var(--text3);margin:0 0 10px;font-weight:600;letter-spacing:.5px}
+  .proj{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--panel2);border:1px solid var(--border);margin-bottom:8px;width:100%;text-align:left}
+  .proj.cur{border-color:rgba(76,141,255,.7);background:rgba(76,141,255,.12)}
+  .proj span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pin{position:fixed;inset:0;background:rgba(8,9,12,.92);display:none;align-items:center;justify-content:center;padding:24px}
+  .pin.show{display:flex}
+  .pin .box{width:100%;max-width:340px;text-align:center}
+  .pin input{width:100%;height:56px;border-radius:14px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:26px;text-align:center;letter-spacing:10px;margin:18px 0 12px}
+  .pin .err{color:var(--danger);min-height:20px;font-size:13px}
+  .primary{width:100%;height:50px;border-radius:14px;background:var(--accent);font-weight:700;font-size:16px}
+  .empty{color:var(--text3);font-size:13px;text-align:center;padding:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo"></div><h1>超宽幕遥控</h1><div class="dot" id="conn"><i></i><span>未连接</span></div></header>
+
+  <div class="card">
+    <p class="title" id="title">—</p>
+    <div class="sub" id="state">正在连接…</div>
+    <div class="bar"><div id="prog"></div></div>
+    <div class="times"><span id="t0">0:00</span><span id="clip"></span><span id="t1">0:00</span></div>
+    <div class="transport">
+      <button class="round" onclick="cmd('prev')" aria-label="上一段"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
+      <button class="round big" id="pp" onclick="cmd('toggle')" aria-label="播放/暂停"><svg viewBox="0 0 24 24" id="ppi"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="round" onclick="cmd('next')" aria-label="下一段"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="lbl">音量</p>
+    <div class="vol">
+      <button class="btn" style="flex:0 0 64px" id="mute" onclick="cmd('mute', S.muted?0:1)">静音</button>
+      <input type="range" min="0" max="200" step="5" id="vol" oninput="volChange(this.value)">
+      <span id="volv" style="width:44px;text-align:right;color:var(--text2)">100%</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="lbl">展厅控制</p>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn danger" id="standby" onclick="cmd(S.standby?'wake':'standby')">黑屏待机</button>
+      <button class="btn" id="pattern" onclick="cmd('test_pattern', S.test_pattern?0:1)">测试图</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="sched" onclick="cmd('schedule_pause', S.schedule_paused?0:1)">暂停定时计划</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="lbl">切换项目</p>
+    <div id="lib"><div class="empty">未配置项目库文件夹</div></div>
+  </div>
+</div>
+
+<div class="pin" id="pinbox"><div class="box">
+  <div class="logo" style="width:46px;height:46px;border-radius:12px;margin:0 auto;background:linear-gradient(135deg,#3f7cff,#22d3c5)"></div>
+  <h2 style="margin:16px 0 4px">输入遥控 PIN 码</h2>
+  <div class="sub">PIN 码在播放电脑的「设置 → 局域网遥控」中设置</div>
+  <input id="pin" inputmode="numeric" maxlength="12" autocomplete="off">
+  <div class="err" id="pinerr"></div>
+  <button class="primary" onclick="savePin()">连接</button>
+</div></div>
+
+<script>
+let PIN = localStorage.getItem('uw_pin') || '';
+let S = {};
+let volTimer = null;
+const $ = id => document.getElementById(id);
+function fmt(t){t=Math.max(0,t|0);const h=(t/3600)|0,m=((t%3600)/60)|0,s=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')}
+function showPin(msg){$('pinbox').classList.add('show');$('pinerr').textContent=msg||'';$('pin').value=PIN;setTimeout(()=>$('pin').focus(),50)}
+function savePin(){PIN=$('pin').value.trim();localStorage.setItem('uw_pin',PIN);$('pinbox').classList.remove('show');poll()}
+async function api(path, body){
+  const r = await fetch(path,{method:body?'POST':'GET',headers:{'X-Pin':PIN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showPin('PIN 码不正确');throw new Error('auth')}
+  if(r.status===429){showPin('尝试次数过多，请 1 分钟后再试');throw new Error('rate')}
+  return r.json();
+}
+async function cmd(c, v, project){ try{ await api('/api/cmd',{cmd:c,value:v,project}); setTimeout(poll,150);}catch(e){} }
+function volChange(v){ $('volv').textContent=v+'%'; clearTimeout(volTimer); volTimer=setTimeout(()=>cmd('volume', v/100),120); }
+function render(){
+  $('title').textContent = S.title || '（未命名项目）';
+  $('state').textContent = S.standby ? '黑屏待机中' : (S.playing ? '正在播放' : '已暂停') + (S.fps? ' · '+S.fps.toFixed(0)+' fps':'');
+  $('prog').style.width = (S.duration>0? Math.min(100,S.time/S.duration*100):0)+'%';
+  $('t0').textContent = fmt(S.time); $('t1').textContent = fmt(S.duration);
+  $('clip').textContent = S.clips? '片段 '+(S.clip+1)+' / '+S.clips : '';
+  $('ppi').innerHTML = S.playing && !S.standby ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  if(!volTimer){ $('vol').value = Math.round((S.volume||0)*100); $('volv').textContent = Math.round((S.volume||0)*100)+'%'; }
+  $('mute').classList.toggle('on', !!S.muted); $('mute').textContent = S.muted?'已静音':'静音';
+  $('standby').classList.toggle('on', !!S.standby); $('standby').textContent = S.standby?'唤醒播放':'黑屏待机';
+  $('pattern').classList.toggle('on', !!S.test_pattern);
+  $('sched').style.display = S.schedule_enabled? '':'none';
+  $('sched').classList.toggle('on', !!S.schedule_paused); $('sched').textContent = S.schedule_paused?'恢复定时计划':'暂停定时计划';
+  const lib = S.library||[];
+  $('lib').innerHTML = lib.length? '' : '<div class="empty">未配置项目库文件夹</div>';
+  lib.forEach(p=>{const b=document.createElement('button');b.className='proj'+(p.path.toLowerCase()===String(S.project).toLowerCase()?' cur':'');
+    b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="#4c8dff"><path d="M4 5h16v14H4zM6 7v10h12V7z"/></svg><span></span>';
+    b.querySelector('span').textContent=p.name.replace(/\.uwv$/i,'');b.onclick=()=>cmd('load',0,p.path);$('lib').appendChild(b);});
+}
+async function poll(){
+  if(!PIN){showPin();return}
+  try{ S = await api('/api/status'); render(); $('conn').classList.add('on'); $('conn').querySelector('span').textContent='已连接'; }
+  catch(e){ if(e.message!=='auth'&&e.message!=='rate'){$('conn').classList.remove('on');$('conn').querySelector('span').textContent='连接中断';} }
+}
+$('pin').addEventListener('keydown',e=>{if(e.key==='Enter')savePin()});
+setInterval(()=>{ if(!$('pinbox').classList.contains('show')) poll(); if(volTimer) setTimeout(()=>volTimer=null,1500); },1000);
+poll();
+</script>
+</body>
+</html>

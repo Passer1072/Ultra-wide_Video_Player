@@ -1,0 +1,263 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "医疗健康 · 洁净科技",
+ "category": "医疗学术",
+ "description": "冰川白蓝浅色背景，深青色标题与玻璃数据卡片，适合医疗、生命科学、学术会议。",
+ "palette": [
+  "#93C5FD",
+  "#E0F2FE",
+  "#0F766E",
+  "#DCE8F5"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_ice.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 330,
+     "w": 200,
+     "h": 200,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "守护健康 · 科技赋能",
+     "x": 960,
+     "y": 580,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "守护健康 · 科技赋能",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 800,
+      "color": "#0F766E",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#0E7490"
+     }
+    },
+    {
+     "type": "text",
+     "name": "HEALTH · TECHNOL",
+     "x": 960,
+     "y": 710,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "HEALTH · TECHNOLOGY · CARE",
+      "font": "Inter",
+      "size": 36,
+      "weight": 500,
+      "color": "#475569",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_ice.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "shape",
+     "name": "玻璃卡片",
+     "x": 560,
+     "y": 540,
+     "w": 640,
+     "h": 380,
+     "shape_color": "#FFFFFFB3",
+     "shape_radius": 32,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 1",
+     "x": 560,
+     "y": 500,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "98%",
+      "font": "Inter",
+      "size": 130,
+      "weight": 900,
+      "color": "#0E7490",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "说明 1",
+     "x": 560,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "患者满意度",
+      "font": "Noto Sans SC",
+      "size": 44,
+      "weight": 500,
+      "color": "#334155",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "shape",
+     "name": "玻璃卡片",
+     "x": 1360,
+     "y": 540,
+     "w": 640,
+     "h": 380,
+     "shape_color": "#FFFFFFB3",
+     "shape_radius": 32,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 2",
+     "x": 1360,
+     "y": 500,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "24h",
+      "font": "Inter",
+      "size": 130,
+      "weight": 900,
+      "color": "#0E7490",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    },
+    {
+     "type": "text",
+     "name": "说明 2",
+     "x": 1360,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "全天候服务",
+      "font": "Noto Sans SC",
+      "size": 44,
+      "weight": 500,
+      "color": "#334155",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  }
+ }
+}

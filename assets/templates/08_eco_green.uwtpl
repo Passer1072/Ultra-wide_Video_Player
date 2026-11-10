@@ -1,0 +1,204 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "自然清新 · 绿色生态",
+ "category": "自然生态",
+ "description": "森林绿渐变 + 北境极光，清新白字，适合环保、农业、生态园区展示。",
+ "palette": [
+  "#059669",
+  "#84CC16",
+  "#14B8A6",
+  "#03110B"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_forest.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "aurora",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.4,
+      0.5,
+      0.6,
+      0.6,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#10B981",
+      "#A3E635",
+      "#06B6D4",
+      "#020B0A"
+     ],
+     "blend": "screen",
+     "opacity": 0.7
+    },
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 330,
+     "w": 200,
+     "h": 200,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "绿色 · 生态 · 未来",
+     "x": 960,
+     "y": 580,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "绿色 · 生态 · 未来",
+      "font": "Noto Sans SC",
+      "size": 110,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#D9F99D"
+     }
+    },
+    {
+     "type": "text",
+     "name": "GREEN ECOLOGY FO",
+     "x": 960,
+     "y": 720,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "GREEN ECOLOGY FOR A BETTER FUTURE",
+      "font": "Inter",
+      "size": 36,
+      "weight": 500,
+      "color": "#ECFCCB",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_forest.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.4,
+      0.6,
+      0.5,
+      0.6,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#D9F99D",
+      "#A7F3D0",
+      "#FFFFFF",
+      "#03110B"
+     ],
+     "blend": "screen",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "绿水青山 就是金山银山",
+     "x": 960,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "绿水青山\n就是金山银山",
+      "font": "Noto Sans SC",
+      "size": 96,
+      "weight": 700,
+      "color": "#FFFFFF",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.35
+     }
+    }
+   ]
+  }
+ }
+}
