@@ -27,7 +27,7 @@ typedef double   f64;
 
 #define UW_APP_NAME      "UltraWall Studio"
 #define UW_APP_NAME_ZH   "超宽幕编播器"
-#define UW_APP_VERSION   "0.1.0"
+#define UW_APP_VERSION   "0.2.0"
 #define UW_FILE_EXT      "uwv"
 
 #define UW_ARRAY_COUNT(a) (sizeof(a) / sizeof((a)[0]))
