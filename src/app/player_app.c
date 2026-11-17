@@ -1,4 +1,5 @@
 #include "player_app.h"
+#include "player_core.h"
 #include "../platform/window.h"
 #include "../gfx/gfx.h"
 #include "../compose/compose.h"
@@ -9,9 +10,11 @@
 #include "../project/project_json.h"
 #include "../ui/ui_draw.h"
 #include "../base/thread.h"
+#include "../interact/interact.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <ctype.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBIW_WINDOWS_UTF8
@@ -98,20 +101,13 @@ void player_get_status(PlayerStatus *st) {
     uw_mutex_unlock(&g_sm);
 }
 
-/* ---- player state ------------------------------------------------------------------------- */
+/* ---- player state (the bare output window; what is played lives in PlayerCore) ------------- */
 typedef struct PlayerState {
     PlayerOptions opt;
     UwWindow *win;
     GfxSwapchain sc;
-    GfxTarget canvas;
-    Composer *comp;
-    Playback *pb;
-    UwProject *proj;
-    char path[260];
-    void *package;
-    bool owns_project;
-    bool stats, standby, test_pattern;
-    f32 standby_fade;
+    PlayerCore core;
+    bool stats;
     /* calibration */
     bool calib;
     int calib_sel;
@@ -121,130 +117,127 @@ typedef struct PlayerState {
     f64 last_mouse;
     bool cursor_visible;
     f64 esc_down;
+    /* window mode: F11 switches between the window and true fullscreen */
+    UwMonitor fs_target;       /* exhibition output (ultra-wide display / custom rect) */
+    bool has_fs_target;
+    int  win_rect[4];          /* window placement when leaving a fullscreen the player started in */
+    f64  esc_first;            /* first Esc of a double press */
+    char hint[160];
+    f64  hint_until;
     /* stats */
     int frames;
     f64 stat_t0, fps;
     f64 frame_ms_acc, frame_ms_max;
-    UwRect dst;
 } PlayerState;
 
-static void pattern_draw(PlayerState *s) {
-    UwProject *p = s->proj;
-    int W = p->canvas_w, H = p->canvas_h;
-    gfx_bind_gfx_target(&s->canvas);
-    gfx_clear(s->canvas.rtv, uw_rgba(0.05f, 0.05f, 0.06f, 1));
-    uidraw_begin(W, H);
-    UwColor grid = uw_rgba(1, 1, 1, 0.18f), major = uw_rgba(1, 1, 1, 0.45f);
-    for (int x = 0; x <= W; x += 60) uidraw_rect((UwRect){ (f32)x - (x % 240 ? 0.5f : 1.0f), 0, x % 240 ? 1.0f : 2.0f, (f32)H }, x % 240 ? grid : major, ui_radius(0));
-    for (int y = 0; y <= H; y += 60) uidraw_rect((UwRect){ 0, (f32)y - (y % 240 ? 0.5f : 1.0f), (f32)W, y % 240 ? 1.0f : 2.0f }, y % 240 ? grid : major, ui_radius(0));
-    static const char *names[] = { "左墙", "中墙", "右墙" };
-    UwColor cols[] = { uw_hex(0x7C5CFF, 1), uw_hex(0x2FB8E6, 1), uw_hex(0xFF8A3D, 1) };
-    for (int w = 0; w < UW_WALL_COUNT; w++) {
-        UwRect r = project_wall_rect(p, (UwWallId)w);
-        if (r.w < 1) continue;
-        uidraw_border(r, cols[w], ui_radius(0), 6);
-        f32 cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
-        f32 rad = UW_MIN(r.w, r.h) * 0.35f;
-        uidraw_border((UwRect){ cx - rad, cy - rad, rad * 2, rad * 2 }, uw_rgba(uw_lerpf(cols[w].r, 1, 0.3f), uw_lerpf(cols[w].g, 1, 0.3f), uw_lerpf(cols[w].b, 1, 0.3f), 1), ui_radius(rad), 3);
-        uidraw_rect((UwRect){ cx - 1.5f, r.y, 3, r.h }, uw_rgba(1, 1, 1, 0.6f), ui_radius(0));
-        uidraw_rect((UwRect){ r.x, cy - 1.5f, r.w, 3 }, uw_rgba(1, 1, 1, 0.6f), ui_radius(0));
-        char lab[64];
-        snprintf(lab, sizeof lab, "%s  %d × %d", names[w], (int)r.w, (int)r.h);
-        uidraw_text_box((UwRect){ r.x, cy - rad - 120, r.w, 80 }, FONT_BOLD, 64, lab, -1, cols[w], 1);
-        f32 sm = (f32)p->safe_margin;
-        if (sm > 0) uidraw_border((UwRect){ r.x + sm, r.y + sm, r.w - sm * 2, r.h - sm * 2 }, uw_rgba(1, 1, 0.2f, 0.5f), ui_radius(0), 2);
-    }
-    uidraw_flush(s->canvas.rtv);
-}
-
 static void osd_draw(PlayerState *s, int cw, int ch) {
+    PlayerCore *c = &s->core;
     uidraw_begin(cw, ch);
     if (s->stats) {
         PlaybackStatus st;
-        playback_status(s->pb, &st);
-        char lines[6][160];
-        snprintf(lines[0], 160, "%s", s->proj->title ? s->proj->title : "");
-        snprintf(lines[1], 160, "时间 %.1f / %.1f s   片段 %d / %d   %s", st.time, st.duration, st.clip_index + 1, (int)uw_vec_len(s->proj->clips), st.playing ? "播放中" : "已暂停");
-        snprintf(lines[2], 160, "%.1f fps   渲染 %.2f ms   GPU %s", s->fps, s->frame_ms_acc, g_gfx->adapter_name);
-        snprintf(lines[3], 160, "输出 %d×%d   画布 %d×%d   音频 %s", cw, ch, s->proj->canvas_w, s->proj->canvas_h, audio_out_active() ? audio_out_device_name() : "无");
-        snprintf(lines[4], 160, "空格 暂停 · ←→ 跳转 · PgUp/PgDn 切换片段 · C 墙角校准 · T 测试图 · B 黑屏 · M 静音 · I 隐藏信息 · Esc 退出");
-        UwRect box = { 24, 24, 980, 190 };
+        playback_status(c->pb, &st);
+        char lines[6][200];
+        snprintf(lines[0], 200, "%s", c->proj->title ? c->proj->title : "");
+        snprintf(lines[1], 200, "时间 %.1f / %.1f s   片段 %d / %d   %s", st.time, st.duration, st.clip_index + 1, (int)uw_vec_len(c->proj->clips), st.playing ? "播放中" : "已暂停");
+        snprintf(lines[2], 200, "%.1f fps   渲染 %.2f ms   GPU %s", s->fps, s->frame_ms_acc, g_gfx->adapter_name);
+        snprintf(lines[3], 200, "输出 %d×%d   画布 %d×%d   音频 %s", cw, ch, c->proj->canvas_w, c->proj->canvas_h, audio_out_active() ? audio_out_device_name() : "无");
+        snprintf(lines[4], 200, "空格 暂停 · ←→ 跳转 · PgUp/PgDn 切换片段 · C 墙角校准 · T 测试图 · B 黑屏 · M 静音 · I 隐藏信息 · F11 全屏 · 连按两次 Esc 退出");
+        UwRect box = { 24, 24, 1120, 190 };
         uidraw_rect(box, uw_rgba(0, 0, 0, 0.72f), ui_radius(14));
         for (int i = 0; i < 5; i++)
             uidraw_text(44, 66 + i * 34.0f, i == 0 ? FONT_BOLD : FONT_REGULAR, i == 0 ? 24 : 18, lines[i], (int)strlen(lines[i]), i == 4 ? uw_rgba(1, 1, 1, 0.6f) : uw_hex(0xFFFFFF, 1), 0);
     }
     if (s->calib) {
-        UwProject *p = s->proj;
-        f32 sc = s->dst.w / p->canvas_w;
+        UwProject *p = c->proj;
+        f32 sc = c->dst.w / p->canvas_w;
         for (int i = 0; i < 2; i++) {
-            f32 x = s->dst.x + p->split[i] * sc;
+            f32 x = c->dst.x + p->split[i] * sc;
             bool sel = s->calib_sel == i;
-            UwColor c = sel ? uw_hex(0xFF3B5C, 1) : uw_hex(0x00E5FF, 1);
-            uidraw_rect((UwRect){ x - (sel ? 3.0f : 2.0f), s->dst.y, sel ? 6.0f : 4.0f, s->dst.h }, c, ui_radius(0));
+            UwColor col = sel ? uw_hex(0xFF3B5C, 1) : uw_hex(0x00E5FF, 1);
+            uidraw_rect((UwRect){ x - (sel ? 3.0f : 2.0f), c->dst.y, sel ? 6.0f : 4.0f, c->dst.h }, col, ui_radius(0));
             char lab[32];
             snprintf(lab, sizeof lab, "%d px", p->split[i]);
-            UwRect chip = { x - 70, s->dst.y + s->dst.h * 0.5f - 24, 140, 48 };
-            uidraw_rect(chip, c, ui_radius(24));
+            UwRect chip = { x - 70, c->dst.y + c->dst.h * 0.5f - 24, 140, 48 };
+            uidraw_rect(chip, col, ui_radius(24));
             uidraw_text_box(chip, FONT_BOLD, 26, lab, -1, uw_hex(0xFFFFFF, 1), 1);
         }
         const char *help = "墙角校准：拖动分割线对齐真实墙角  ·  Tab 切换  ·  ←→ 微调 (Shift ×10)  ·  Enter 保存  ·  Esc 取消";
-        UwRect hb = { s->dst.x + s->dst.w * 0.5f - 700, s->dst.y + s->dst.h - 110, 1400, 60 };
+        UwRect hb = { c->dst.x + c->dst.w * 0.5f - 700, c->dst.y + c->dst.h - 110, 1400, 60 };
         uidraw_rect(hb, uw_rgba(0, 0, 0, 0.75f), ui_radius(30));
         uidraw_text_box(hb, FONT_MEDIUM, 24, help, -1, uw_hex(0xFFFFFF, 1), 1);
+    }
+    f64 left = s->hint_until - uw_time_now();
+    if (left > 0 && s->hint[0] && !s->calib) {
+        /* short hint pill (key help, "press Esc again"), sized for the window it is shown in */
+        int px = (int)UW_CLAMP(cw / 64.0f, 15.0f, 30.0f);
+        f32 tw = font_measure(FONT_MEDIUM, px, s->hint, (int)strlen(s->hint), 0);
+        f32 bw = tw + px * 2.4f, bh = px * 2.2f;
+        UwRect hb = { (cw - bw) * 0.5f, ch - bh - UW_MAX(ch * 0.07f, 12.0f), bw, bh };
+        f32 a = (f32)UW_CLAMP(left / 0.3, 0.0, 1.0);
+        uidraw_rect(hb, uw_rgba(0, 0, 0, 0.78f * a), ui_radius(bh * 0.5f));
+        uidraw_text_box(hb, FONT_MEDIUM, px, s->hint, -1, uw_rgba(1, 1, 1, a), 1);
     }
     uidraw_flush(s->sc.rtv);
 }
 
+static void show_hint(PlayerState *s, f64 seconds, const char *text) {
+    snprintf(s->hint, sizeof s->hint, "%s", text);
+    s->hint_until = uw_time_now() + seconds;
+}
+
+/* F11: true fullscreen (borderless over the exhibition display, or the monitor the window is on) <-> window */
+static void set_fullscreen(PlayerState *s, bool on) {
+    if (on == uw_window_is_fullscreen(s->win)) return;
+    if (on) uw_window_enter_fullscreen(s->win, s->has_fs_target ? &s->fs_target : NULL, s->has_fs_target);
+    else uw_window_exit_fullscreen(s->win, s->win_rect);
+    int x, y, w, h;
+    uw_window_get_rect(s->win, &x, &y, &w, &h);
+    UW_LOGI("player: %s %dx%d @ %d,%d", on ? "fullscreen" : "windowed", w, h, x, y);
+    show_hint(s, 2.5, on ? "全屏 · F11 返回窗口 · 连按两次 Esc 退出" : "窗口 · F11 全屏 · 连按两次 Esc 退出");
+    s->last_mouse = uw_time_now();
+}
+
 static void update_status(PlayerState *s) {
+    PlayerCore *c = &s->core;
     PlaybackStatus st;
-    playback_status(s->pb, &st);
+    playback_status(c->pb, &st);
     uw_mutex_lock(&g_sm);
     g_status.playing = st.playing;
-    g_status.standby = s->standby;
+    g_status.standby = c->standby;
     g_status.muted = st.muted;
-    g_status.test_pattern = s->test_pattern;
+    g_status.test_pattern = c->test_pattern;
     g_status.time = st.time;
     g_status.duration = st.duration;
     g_status.clip_index = st.clip_index;
-    g_status.clip_count = (int)uw_vec_len(s->proj->clips);
+    g_status.clip_count = (int)uw_vec_len(c->proj->clips);
     g_status.volume = st.volume;
     g_status.fps = (f32)s->fps;
-    snprintf(g_status.project, sizeof g_status.project, "%s", s->path);
-    snprintf(g_status.title, sizeof g_status.title, "%s", s->proj->title ? s->proj->title : "");
+    snprintf(g_status.project, sizeof g_status.project, "%s", c->path);
+    snprintf(g_status.title, sizeof g_status.title, "%s", c->proj->title ? c->proj->title : "");
+    g_status.interactive = c->ix != NULL;
+    InteractButton b[16];
+    int nb = c->ix ? interact_buttons(c->ix, b, 16) : 0;
+    g_status.nbuttons = nb;
+    for (int i = 0; i < nb; i++) {
+        snprintf(g_status.buttons[i].id, sizeof g_status.buttons[i].id, "%s", b[i].id);
+        snprintf(g_status.buttons[i].label, sizeof g_status.buttons[i].label, "%s", b[i].label);
+        snprintf(g_status.buttons[i].group, sizeof g_status.buttons[i].group, "%s", b[i].group);
+    }
     uw_mutex_unlock(&g_sm);
 }
 
 static void player_frame(PlayerState *s) {
+    PlayerCore *c = &s->core;
     int cw, ch;
     uw_window_size(s->win, &cw, &ch);
     if (cw <= 0 || ch <= 0 || uw_window_is_minimized(s->win)) { uw_sleep_ms(10); return; }
     if (cw != s->sc.w || ch != s->sc.h) gfx_swapchain_resize(&s->sc, cw, ch);
     f64 t0 = uw_time_now();
-    playback_update(s->pb);
-    bool scaled = cw < s->proj->canvas_w;
-    gfx_target_ensure(&s->canvas, s->proj->canvas_w, s->proj->canvas_h, UW_CANVAS_FORMAT, scaled);
-    if (s->test_pattern) pattern_draw(s);
-    else {
-        ComposeFrame cf;
-        playback_compose_input(s->pb, &cf);
-        composer_render(s->comp, &cf, &s->canvas);
-    }
-    f32 sx = (f32)cw / s->canvas.w, sy = (f32)ch / s->canvas.h;
-    f32 sc = UW_MIN(sx, sy);
-    s->dst = (UwRect){ (cw - s->canvas.w * sc) * 0.5f, (ch - s->canvas.h * sc) * 0.5f, s->canvas.w * sc, s->canvas.h * sc };
+    player_core_compose(c, cw < c->proj->canvas_w);
     gfx_bind_target(s->sc.rtv, cw, ch);
     gfx_clear(s->sc.rtv, uw_rgba(0, 0, 0, 1));
-    composer_present(&s->canvas, s->sc.rtv, cw, ch, s->dst, true);
-    /* standby fades to black */
-    f32 target = s->standby ? 1.0f : 0.0f;
-    s->standby_fade += (target - s->standby_fade) * 0.12f;
-    if (fabsf(target - s->standby_fade) < 0.002f) s->standby_fade = target;
-    if (s->standby_fade > 0.001f) {
-        uidraw_begin(cw, ch);
-        uidraw_rect((UwRect){ 0, 0, (f32)cw, (f32)ch }, uw_rgba(0, 0, 0, s->standby_fade), ui_radius(0));
-        uidraw_flush(s->sc.rtv);
-    }
-    if (s->stats || s->calib) osd_draw(s, cw, ch);
+    player_core_present(c, s->sc.rtv, cw, ch, (UwRect){ 0, 0, (f32)cw, (f32)ch }, NULL);
+    if (s->stats || s->calib || s->hint_until > uw_time_now()) osd_draw(s, cw, ch);
     f64 t1 = uw_time_now();
     gfx_swapchain_present(&s->sc, true);
     f64 ms = (t1 - t0) * 1000.0;
@@ -266,64 +259,25 @@ static void player_frame(PlayerState *s) {
 
 static void redraw_cb(void *u) { player_frame((PlayerState *)u); }
 
-static void set_project(PlayerState *s, UwProject *p, const char *path, void *pkg) {
-    if (s->pb) { playback_destroy(s->pb); s->pb = NULL; }
-    if (s->owns_project && s->proj) project_free(s->proj);
-    if (s->package && s->package != pkg) package_close((UwPackage *)s->package);
-    s->proj = p;
-    s->owns_project = true;
-    s->package = pkg;
-    package_set_asset_source((UwPackage *)pkg);
-    snprintf(s->path, sizeof s->path, "%s", path ? path : "");
-    layers_res_purge(composer_res(s->comp));
-    s->pb = playback_create(p, s->opt.audio, s->opt.audio_device);
-    playback_play(s->pb);
-    update_status(s);
-}
-
 static void calib_save(PlayerState *s) {
+    PlayerCore *c = &s->core;
     s->calib = false;
-    if (s->path[0] && uw_str_ends_with_ci(s->path, ".uwv") && s->package) {
+    if (c->path[0] && uw_str_ends_with_ci(c->path, ".uwv") && c->package) {
         char err[256];
-        if (package_save(s->path, s->proj, (UwPackage *)s->package, false, NULL, NULL, err, sizeof err))
-            UW_LOGI("calibration saved to %s: split %d / %d", s->path, s->proj->split[0], s->proj->split[1]);
+        if (package_save(c->path, c->proj, (UwPackage *)c->package, false, NULL, NULL, err, sizeof err))
+            UW_LOGI("calibration saved to %s: split %d / %d", c->path, c->proj->split[0], c->proj->split[1]);
         else UW_LOGE("calibration save failed: %s", err);
     }
 }
 
 static void handle_cmd(PlayerState *s, const QueuedCmd *q) {
-    PlaybackStatus st;
-    playback_status(s->pb, &st);
-    switch (q->cmd) {
-    case PCMD_PLAY: if (!st.playing) playback_play(s->pb); s->standby = false; break;
-    case PCMD_PAUSE: if (st.playing) playback_pause(s->pb); break;
-    case PCMD_TOGGLE: playback_toggle(s->pb); break;
-    case PCMD_NEXT: playback_step_clip(s->pb, 1); break;
-    case PCMD_PREV: playback_step_clip(s->pb, -1); break;
-    case PCMD_SEEK: playback_seek(s->pb, q->value); break;
-    case PCMD_VOLUME: playback_set_volume(s->pb, (f32)q->value); break;
-    case PCMD_MUTE: playback_set_muted(s->pb, q->value > 0.5); break;
-    case PCMD_STANDBY: s->standby = true; if (st.playing) playback_pause(s->pb); break;
-    case PCMD_WAKE: s->standby = false; if (!st.playing) playback_play(s->pb); break;
-    case PCMD_TEST_PATTERN: s->test_pattern = q->value > 0.5; break;
-    case PCMD_LOAD_PROJECT: {
-        if (!strcmp(q->str, s->path)) { s->standby = false; if (!st.playing) playback_play(s->pb); break; }
-        char err[256];
-        void *pk = NULL;
-        UwProject *p = player_load_project(q->str, &pk, err, sizeof err);
-        if (p) { set_project(s, p, q->str, pk); s->standby = false; UW_LOGI("player: switched to %s", q->str); }
-        else UW_LOGE("player: cannot load %s: %s", q->str, err);
-        break;
-    }
-    case PCMD_QUIT: uw_window_close(s->win); break;
-    }
+    if (q->cmd == PCMD_QUIT) uw_window_close(s->win);
+    else player_core_command(&s->core, q->cmd, q->value, q->str);
     update_status(s);
 }
 
 static void handle_key(PlayerState *s, const UwEvent *e, bool *running) {
-    PlaybackStatus st;
-    playback_status(s->pb, &st);
-    UwProject *p = s->proj;
+    UwProject *p = s->core.proj;
     if (s->calib) {
         int step = (e->mods & UW_MOD_SHIFT) ? 10 : 1;
         switch (e->key) {
@@ -336,24 +290,22 @@ static void handle_key(PlayerState *s, const UwEvent *e, bool *running) {
         }
         return;
     }
-    f64 step = (e->mods & UW_MOD_SHIFT) ? 30.0 : 5.0;
     switch (e->key) {
     case VK_ESCAPE: case 'Q':
-        if (!s->opt.kiosk) *running = false;
-        else if (!e->repeat) s->esc_down = uw_time_now();    /* kiosk: hold Esc for 2 s */
+        if (e->repeat) break;
+        if (s->opt.kiosk) {
+            if (e->key == VK_ESCAPE) s->esc_down = uw_time_now();    /* kiosk: hold Esc for 2 s */
+        } else {
+            /* a single press must not end the show by accident: press twice within 1.5 s */
+            f64 now = uw_time_now();
+            if (s->esc_first > 0 && now - s->esc_first < 1.5) { UW_LOGI("player: closed by a double Esc"); *running = false; }
+            else { s->esc_first = now; show_hint(s, 1.5, "再按一次 Esc 退出播放"); }
+        }
         break;
-    case VK_SPACE: playback_toggle(s->pb); break;
-    case VK_LEFT: playback_seek(s->pb, UW_MAX(st.time - step, 0.0)); break;
-    case VK_RIGHT: playback_seek(s->pb, UW_MIN(st.time + step, st.duration - 0.05)); break;
-    case VK_PRIOR: playback_step_clip(s->pb, -1); break;
-    case VK_NEXT: playback_step_clip(s->pb, 1); break;
-    case VK_HOME: playback_seek(s->pb, 0); break;
-    case 'M': playback_set_muted(s->pb, !st.muted); break;
-    case VK_UP: playback_set_volume(s->pb, st.volume + 0.1f); break;
-    case VK_DOWN: playback_set_volume(s->pb, st.volume - 0.1f); break;
+    case VK_F11:
+        if (!e->repeat && !s->opt.kiosk) set_fullscreen(s, !uw_window_is_fullscreen(s->win));
+        break;
     case 'I': s->stats = !s->stats; break;
-    case 'B': s->standby = !s->standby; break;
-    case 'T': s->test_pattern = !s->test_pattern; break;
     case 'C':
         s->calib = true;
         s->calib_split0[0] = p->split[0];
@@ -361,8 +313,31 @@ static void handle_key(PlayerState *s, const UwEvent *e, bool *running) {
         uw_window_show_cursor(s->win, true);
         s->cursor_visible = true;
         break;
-    default: break;
+    default: player_core_key(&s->core, e); break;
     }
+}
+
+/* UW_PLAYER_EVENTS: keys scripted into the player for tests - "seconds key" pairs separated by ';'
+   (key: F11, ESC, SPACE or a letter / virtual-key number). No desktop keyboard is involved. */
+typedef struct ScriptedKey { f64 t; int vk; bool done; } ScriptedKey;
+static int scripted_keys(ScriptedKey *out, int max) {
+    const char *sc = getenv("UW_PLAYER_EVENTS");
+    if (!sc || !*sc) return 0;
+    char buf[512];
+    snprintf(buf, sizeof buf, "%s", sc);
+    int n = 0;
+    for (char *tok = strtok(buf, ";"); tok && n < max; tok = strtok(NULL, ";")) {
+        float t;
+        char name[32];
+        if (sscanf(tok, " %f %31s", &t, name) != 2) continue;
+        int vk = !strcmp(name, "F11") ? VK_F11 : !strcmp(name, "ESC") ? VK_ESCAPE : !strcmp(name, "SPACE") ? VK_SPACE : (int)strtol(name, NULL, 0);
+        if (!vk) vk = toupper((unsigned char)name[0]);
+        out[n].t = t;
+        out[n].vk = vk;
+        out[n].done = false;
+        n++;
+    }
+    return n;
 }
 
 int player_run(UwProject *proj, const PlayerOptions *opt) {
@@ -376,26 +351,38 @@ int player_run(UwProject *proj, const PlayerOptions *opt) {
     UwWindowDesc wd;
     memset(&wd, 0, sizeof wd);
     wd.title = UW_APP_NAME;
-    if (opt->use_custom_rect) {
-        wd.x = opt->rect[0]; wd.y = opt->rect[1]; wd.w = opt->rect[2]; wd.h = opt->rect[3];
-        wd.borderless = true;
-        wd.topmost = true;
-    } else if (opt->windowed || mi < 0) {
+    /* the window used when not fullscreen: a canvas-shaped strip on the primary display */
+    {
         int pm = 0;
         for (int i = 0; i < nm; i++) if (mons[i].primary) pm = i;
         int ww = (int)(mons[pm].ww * 0.92f);
         int hh = (int)((f32)ww * proj->canvas_h / proj->canvas_w) + 40;
-        wd.x = mons[pm].wx + (mons[pm].ww - ww) / 2;
-        wd.y = mons[pm].wy + (mons[pm].wh - hh) / 3;
-        wd.w = ww;
-        wd.h = hh;
-        if (!opt->windowed) UW_LOGW("no ultra-wide display found - using a window on the primary display");
-    } else {
-        wd.x = mons[mi].x; wd.y = mons[mi].y; wd.w = mons[mi].w; wd.h = mons[mi].h;
+        s->win_rect[0] = mons[pm].wx + (mons[pm].ww - ww) / 2;
+        s->win_rect[1] = mons[pm].wy + (mons[pm].wh - hh) / 3;
+        s->win_rect[2] = ww;
+        s->win_rect[3] = hh;
+    }
+    /* where fullscreen goes: the custom output rectangle, else the exhibition display, else (no target) the monitor
+       the window happens to be on */
+    if (opt->use_custom_rect) {
+        memset(&s->fs_target, 0, sizeof s->fs_target);
+        s->fs_target.x = opt->rect[0]; s->fs_target.y = opt->rect[1]; s->fs_target.w = opt->rect[2]; s->fs_target.h = opt->rect[3];
+        s->has_fs_target = true;
+    } else if (mi >= 0) {
+        s->fs_target = mons[mi];
+        s->has_fs_target = true;
+    }
+    bool start_full = opt->use_custom_rect || (!opt->windowed && mi >= 0);
+    if (start_full) {
+        wd.x = s->fs_target.x; wd.y = s->fs_target.y; wd.w = s->fs_target.w; wd.h = s->fs_target.h;
         wd.borderless = true;
         wd.topmost = true;
-        UW_LOGI("output: %s %dx%d @ %d,%d", mons[mi].name, mons[mi].w, mons[mi].h, mons[mi].x, mons[mi].y);
+        UW_LOGI("output: %s %dx%d @ %d,%d", s->fs_target.name, wd.w, wd.h, wd.x, wd.y);
+    } else {
+        wd.x = s->win_rect[0]; wd.y = s->win_rect[1]; wd.w = s->win_rect[2]; wd.h = s->win_rect[3];
+        if (!opt->windowed) UW_LOGW("no ultra-wide display found - using a window on the primary display");
     }
+    wd.touch = true;          /* touch walls / radar: every finger is its own pointer for the interactive scripts */
     s->win = uw_window_create(&wd);
     if (!s->win) { uw_free(s); return 2; }
     int cw, ch;
@@ -405,32 +392,46 @@ int player_run(UwProject *proj, const PlayerOptions *opt) {
     s->cursor_visible = !wd.borderless;
     uw_prevent_sleep(true);
 
-    s->comp = composer_create();
-    set_project(s, proj, opt->project_path, opt->package);
-    s->owns_project = false;          /* caller owns the initial project */
+    player_core_init(&s->core, opt->audio, opt->audio_device);
+    player_core_set_project(&s->core, proj, opt->project_path, opt->package, false);   /* the caller owns both */
+    update_status(s);
     s->stat_t0 = uw_time_now();
     uw_window_set_redraw_cb(s->win, redraw_cb, s);
 
     f64 start = uw_time_now();
     bool running = true;
+    if (!start_full && !opt->kiosk) show_hint(s, 4.0, "F11 全屏 · 连按两次 Esc 退出 · 空格 暂停");
+    ScriptedKey sk[16];
+    int nsk = scripted_keys(sk, 16);
     while (running) {
         if (!uw_window_pump(s->win)) break;
+        PlayerCore *c = &s->core;
         UwEvent e;
         while (uw_window_poll(s->win, &e)) {
             if (e.type == UW_EV_CLOSE) running = false;
+            /* interactive content: touches and the mouse go to the scripts */
+            if (e.type == UW_EV_TOUCH && !s->calib) player_core_pointer(c, e.key + 1, e.button, e.x, e.y);
+            bool ix_mouse = player_core_interactive(c) && !s->calib;
+            if (ix_mouse && e.type == UW_EV_MOUSE_DOWN && e.button == UW_MOUSE_LEFT) player_core_pointer(c, 0, 0, e.x, e.y);
+            if (ix_mouse && e.type == UW_EV_MOUSE_MOVE && uw_key_down(VK_LBUTTON)) player_core_pointer(c, 0, 1, e.x, e.y);
+            if (ix_mouse && e.type == UW_EV_MOUSE_UP && e.button == UW_MOUSE_LEFT) player_core_pointer(c, 0, 2, e.x, e.y);
+            /* double click: fullscreen <-> window (not on the exhibition machine, where touches are clicks, and not when
+               the content itself is interactive) */
+            if (e.type == UW_EV_MOUSE_DOWN && e.button == UW_MOUSE_LEFT && e.clicks == 2 && !s->calib && !s->opt.kiosk && !ix_mouse)
+                set_fullscreen(s, !uw_window_is_fullscreen(s->win));
             if (e.type == UW_EV_MOUSE_MOVE) {
                 s->last_mouse = uw_time_now();
                 if (!s->cursor_visible) { uw_window_show_cursor(s->win, true); s->cursor_visible = true; }
                 if (s->calib && s->calib_drag) {
-                    UwProject *p = s->proj;
-                    int x = (int)lroundf((e.x - s->dst.x) / s->dst.w * p->canvas_w);
+                    UwProject *p = c->proj;
+                    int x = (int)lroundf((e.x - c->dst.x) / c->dst.w * p->canvas_w);
                     if (s->calib_sel == 0) p->split[0] = UW_CLAMP(x, 0, p->split[1]);
                     else p->split[1] = UW_CLAMP(x, p->split[0], p->canvas_w);
                 }
             }
             if (e.type == UW_EV_MOUSE_DOWN && s->calib && e.button == UW_MOUSE_LEFT) {
-                UwProject *p = s->proj;
-                f32 x0 = s->dst.x + p->split[0] * s->dst.w / p->canvas_w, x1 = s->dst.x + p->split[1] * s->dst.w / p->canvas_w;
+                UwProject *p = c->proj;
+                f32 x0 = c->dst.x + p->split[0] * c->dst.w / p->canvas_w, x1 = c->dst.x + p->split[1] * c->dst.w / p->canvas_w;
                 s->calib_sel = fabsf(e.x - x0) <= fabsf(e.x - x1) ? 0 : 1;
                 s->calib_drag = true;
             }
@@ -439,6 +440,15 @@ int player_run(UwProject *proj, const PlayerOptions *opt) {
             if (e.type == UW_EV_KEY_UP && e.key == VK_ESCAPE) s->esc_down = 0;
         }
         if (s->opt.kiosk && s->esc_down > 0 && uw_time_now() - s->esc_down > 2.0) running = false;
+        for (int i = 0; i < nsk; i++) {
+            if (sk[i].done || uw_time_now() - start < sk[i].t) continue;
+            sk[i].done = true;
+            UwEvent ke;
+            memset(&ke, 0, sizeof ke);
+            ke.type = UW_EV_KEY_DOWN;
+            ke.key = sk[i].vk;
+            handle_key(s, &ke, &running);
+        }
         /* external commands (LAN remote, scheduler) */
         QueuedCmd local[64];
         int n = 0;
@@ -454,20 +464,68 @@ int player_run(UwProject *proj, const PlayerOptions *opt) {
         if (opt->exit_after > 0 && uw_time_now() - start > opt->exit_after) running = false;
     }
     uw_window_set_redraw_cb(s->win, NULL, NULL);
-    playback_destroy(s->pb);
-    composer_destroy(s->comp);
-    gfx_target_release(&s->canvas);
+    player_core_shutdown(&s->core);
     gfx_swapchain_release(&s->sc);
     uw_window_destroy(s->win);
     uw_prevent_sleep(false);
-    if (s->owns_project) project_free(s->proj);
-    if (s->package && s->package != opt->package) package_close((UwPackage *)s->package);
-    package_set_asset_source((UwPackage *)opt->package);
     uw_free(s);
     return 0;
 }
 
 /* ---- offline frame render ------------------------------------------------------------- */
+struct OfflineRender {
+    Composer *comp;
+    Playback *pb;
+    GfxTarget canvas;
+    f64 deadline;
+    int warm;
+};
+
+OfflineRender *offline_render_new(UwProject *proj) {
+    OfflineRender *o = UW_NEW(OfflineRender);
+    o->comp = composer_create();
+    o->pb = playback_create(proj, false, NULL);
+    gfx_target_ensure(&o->canvas, proj->canvas_w, proj->canvas_h, UW_CANVAS_FORMAT, false);
+    return o;
+}
+
+void offline_render_seek(OfflineRender *o, f64 t) {
+    playback_seek(o->pb, t);
+    o->deadline = uw_time_now() + 15.0;
+    o->warm = 0;
+}
+
+int offline_render_poll(OfflineRender *o, u8 **rgba, int *w, int *h) {
+    *rgba = NULL;
+    if (uw_time_now() > o->deadline) return -1;
+    playback_update(o->pb);
+    if (!playback_all_ready(o->pb)) return 0;
+    ComposeFrame cf;
+    playback_compose_input(o->pb, &cf);
+    for (int i = 0; i < cf.nclips; i++) if (!cf.clips[i].frame) return 0;
+    for (int i = 0; i < cf.naux; i++) if (!cf.aux[i].frame) return 0;
+    composer_render(o->comp, &cf, &o->canvas);
+    if (++o->warm < 3) return 0;
+    size_t n = (size_t)o->canvas.w * o->canvas.h * 4;
+    u8 *px = (u8 *)uw_alloc(n);
+    if (!composer_readback(&o->canvas, px)) { uw_free(px); return -1; }
+    *rgba = px;
+    *w = o->canvas.w;
+    *h = o->canvas.h;
+    return 1;
+}
+
+void offline_render_free(OfflineRender *o) {
+    if (!o) return;
+    gfx_target_release(&o->canvas);
+    playback_destroy(o->pb);
+    composer_destroy(o->comp);
+    uw_free(o);
+}
+
+static bool g_render_warp;
+void render_frame_set_warp(bool on) { g_render_warp = on; }
+
 int render_frame_to_png(UwProject *proj, f64 t, const char *out_png, int scale_div) {
     Composer *comp = composer_create();
     Playback *pb = playback_create(proj, false, NULL);
@@ -502,7 +560,9 @@ int render_frame_to_png(UwProject *proj, f64 t, const char *out_png, int scale_d
     if (warm > 0) {
         size_t n = (size_t)canvas.w * canvas.h * 4;
         u8 *px = (u8 *)uw_alloc(n);
-        if (composer_readback(&canvas, px)) {
+        UwWarpParams wp;
+        project_warp_params(proj, &wp);
+        if (g_render_warp && wp.on ? composer_readback_warp(&canvas, &wp, px) : composer_readback(&canvas, px)) {
             int w = canvas.w, h = canvas.h;
             if (scale_div > 1) {
                 int nw = w / scale_div, nh = h / scale_div;

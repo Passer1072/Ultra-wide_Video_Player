@@ -1,0 +1,23 @@
+[
+  { "cmd": "get_animation_source", "args": {} },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "x = x + cos(ft * 0.8) * 30\ny = y + sin(ft * 0.8) * 18\nscale = scale * (1 + sin(ft * 1.6) * 0.03)" } },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "y = y + " }, "expect_fail": true },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "x = nothing.field" }, "expect_fail": true },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "while true do end" }, "expect_fail": true },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "opacity = 'half'" }, "expect_fail": true },
+  { "cmd": "set_animation_code", "args": { "code": "y = y - (1 - bounce(t / 1.2)) * 300", "check_only": true } },
+  { "cmd": "get_animation_source", "args": { "layer": "L2" } },
+  { "cmd": "get_source", "args": { "target": "layer", "id": "L2" } },
+  { "cmd": "get_source", "args": { "target": "region", "id": "right" } },
+  { "cmd": "get_source", "args": { "target": "canvas" } },
+  { "cmd": "get_source", "args": { "target": "clip", "index": 0 } },
+  { "cmd": "get_source", "args": { "target": "sky" }, "expect_fail": true },
+  { "cmd": "set_source", "args": { "target": "layer", "id": "R2", "source": { "type": "shape", "name": "卡片", "x": 960, "y": 600, "w": 900, "h": 300, "shape_color": "#22D3EE40", "shape_radius": 40, "anim_code": "rotation = rotation + sin(ft) * 2" } } },
+  { "cmd": "set_source", "args": { "target": "layer", "id": "R2", "source": { "type": "shape", "anim_code": "x = = 1" } }, "expect_fail": true },
+  { "cmd": "set_source", "args": { "target": "layer", "id": "R2", "source": { "type": "hologram" } }, "expect_fail": true },
+  { "cmd": "set_source", "args": { "target": "region", "id": "right", "source": { "bg": { "type": "gradient", "c1": "#101830", "c2": "#05070D", "angle": 90 }, "layers": [ { "type": "text", "name": "新标题", "x": 960, "y": 400, "text": { "text": "整面墙由源码重写", "size": 110 } }, { "type": "shape", "x": 960, "y": 620, "w": 600, "h": 8, "shape_color": "#22D3EE" } ] } } },
+  { "cmd": "set_source", "args": { "target": "region", "id": "right", "source": { "bg": { "type": "plasma" } } }, "expect_fail": true },
+  { "cmd": "set_source", "args": { "target": "region", "id": "right", "source": { "layers": [ { "name": "没有类型" } ] } }, "expect_fail": true },
+  { "cmd": "list_layers", "args": {} },
+  { "cmd": "set_animation_code", "args": { "layer": "L2", "code": "" } }
+]

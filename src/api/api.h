@@ -26,14 +26,31 @@ typedef struct ApiCall {
 
 typedef bool (*ApiFn)(ApiCall *c);
 
+/* Long-running commands (video analysis, asking the vision model): they run a little every frame so the editor
+   stays responsive. The work itself goes to a worker thread; step() may also do short GPU work on the main thread. */
+typedef struct ApiAsync {
+    void *(*start)(ApiCall *c);                              /* main thread: check args, snapshot inputs (NULL + api_fail) */
+    bool  (*step)(void *job, char *progress, size_t n);      /* main thread, every frame: true when finished */
+    bool  (*finish)(void *job, ApiCall *c);                  /* main thread: write the outputs (or api_fail); frees the job */
+    void  (*cancel)(void *job);                              /* any time: stop soon (step then finishes) */
+} ApiAsync;
+
 typedef struct ApiCmd {
     const char *name;
     const char *group;
     int         flags;
     const char *desc;
     const char *schema;        /* JSON-Schema of parameters ("{...}") or NULL for none */
-    ApiFn       fn;
+    ApiFn       fn;            /* NULL for async commands */
+    const ApiAsync *async;     /* optional: long-running command (must be API_READ) */
 } ApiCmd;
+
+/* Running a command step by step (the AI agent). Synchronous commands finish inside api_job_start. */
+typedef struct ApiJob ApiJob;
+ApiJob *api_job_start(const char *name, const char *args_json);
+bool    api_job_step(ApiJob *j, char *progress, size_t n);     /* true when finished */
+char   *api_job_result(ApiJob *j);                             /* malloc'ed JSON (as api_exec_json); frees the job */
+void    api_job_cancel(ApiJob *j);
 
 void          api_init(void);
 int           api_count(void);

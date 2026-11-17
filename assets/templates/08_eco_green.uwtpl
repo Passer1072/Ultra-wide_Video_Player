@@ -48,8 +48,8 @@
       "#06B6D4",
       "#020B0A"
      ],
-     "blend": "screen",
-     "opacity": 0.7
+     "blend": "normal",
+     "opacity": 0.6
     },
     {
      "type": "image",
@@ -168,8 +168,8 @@
       "#FFFFFF",
       "#03110B"
      ],
-     "blend": "screen",
-     "opacity": 1.0
+     "blend": "normal",
+     "opacity": 0.62
     },
     {
      "type": "text",
@@ -198,6 +198,126 @@
       "vertical": false,
       "align": 1,
       "line_height": 1.35
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "aurora",
+    "fx": [
+     0.35,
+     0.5,
+     0.6,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#10B981",
+     "#A3E635",
+     "#06B6D4",
+     "#03110B"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "生态优先",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "生态优先",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#D9F99D"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "aurora",
+    "fx": [
+     0.35,
+     0.5,
+     0.6,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#10B981",
+     "#A3E635",
+     "#06B6D4",
+     "#03110B"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "绿色发展",
+     "x": 420,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "绿色发展",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#D9F99D"
      },
      "role": "title"
     }

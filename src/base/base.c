@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shlobj.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #include "base.h"
 
 /* ---- memory ----------------------------------------------------------- */
@@ -143,6 +145,13 @@ int uw_utf8_encode(u32 cp, char out[4]) {
 }
 
 /* ---- files ------------------------------------------------------------ */
+bool uw_dir_exists(const char *path) {
+    wchar_t *w = uw_utf8_to_wide(path);
+    DWORD a = GetFileAttributesW(w);
+    uw_free(w);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 bool uw_file_exists(const char *path) {
     wchar_t *w = uw_utf8_to_wide(path);
     DWORD a = GetFileAttributesW(w);
@@ -235,6 +244,11 @@ static char *known_dir(const KNOWNFOLDERID *id) {
     return out ? out : uw_exe_dir();
 }
 char *uw_appdata_dir(void) { return known_dir(&FOLDERID_RoamingAppData); }
+
+bool uw_shell_open(const wchar_t *file, const wchar_t *params) {
+    if (getenv("UW_SHOT_MODE")) { UW_LOGI("shell open suppressed (offscreen run)"); return false; }
+    return (INT_PTR)ShellExecuteW(NULL, L"open", file, params, NULL, SW_SHOWNORMAL) > 32;
+}
 char *uw_localappdata_dir(void) { return known_dir(&FOLDERID_LocalAppData); }
 
 /* ---- time ------------------------------------------------------------- */
@@ -318,4 +332,13 @@ u32 uw_crc32(u32 crc, const void *data, size_t n) {
     crc = ~crc;
     for (size_t i = 0; i < n; i++) crc = table[(crc ^ b[i]) & 255] ^ (crc >> 8);
     return ~crc;
+}
+
+void uw_utf8_cut(char *s) {
+    size_t n = strlen(s), i = n;
+    while (i > 0 && ((u8)s[i - 1] & 0xC0) == 0x80 && n - i < 3) i--;       /* continuation bytes */
+    if (i == 0) return;
+    u8 lead = (u8)s[i - 1];
+    size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+    if (need > 1 && n - (i - 1) < need) s[i - 1] = 0;
 }

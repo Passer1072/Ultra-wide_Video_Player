@@ -90,14 +90,25 @@
 ```
 
 
+## 素材与文件
+
+### `import_files`
+
+把指定路径的文件导入为素材（不弹窗）：用户贴进对话的附件就用它。视频 add_to_playlist=true 时同时加到播放列表末尾（默认不加）。
+
+```json
+{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"}},"add_to_playlist":{"type":"boolean"}},"required":["paths"]}
+```
+
+
 ## 画布与墙面
 
 ### `set_wall_split`
 
-设置三面墙的分割：可给出左墙宽度与右墙宽度 (像素)，或分割线位置，或预设 1:2:1 / thirds / 1:3:1。画布总宽 = 左 + 中 + 右。
+设置三面墙的分割：可给出左墙宽度与右墙宽度 (像素)，或分割线位置，或预设 1:2:1 / thirds / 1:3:1。画布总宽 = 左 + 中 + 右。corners = [左, 右] 是墙面真正拐弯的画布 x 位置（真实转角，和分界线是两条独立的线，移动分界线不会带动转角；0 = 放在当前分界线上）。locks = {split, corners, video_frame} 锁定 / 解锁分界线、转角辅助线、视频画面框（用户防止误拖用）；被锁定的线默认拒绝修改，确实要改先问用户，同意后加 unlock:true。corner_correction 设置转角畸变矫正：{enabled, eye_distance (观看距离，以中墙宽度为单位), eye_height (视线高度 0~1), left / right: {strength (-2~2), range_center, range_wall (像素)}}；矫正只影响全屏播放 / 展厅输出，需要用户在现场对着测试图调，不要自行开启。
 
 ```json
-{"type":"object","properties":{"left_width":{"type":"integer"},"right_width":{"type":"integer"},"split_left_center":{"type":"integer"},"split_center_right":{"type":"integer"},"preset":{"type":"string","enum":["1:2:1","thirds","1:3:1"]}}}
+{"type":"object","properties":{"left_width":{"type":"integer"},"right_width":{"type":"integer"},"split_left_center":{"type":"integer"},"split_center_right":{"type":"integer"},"preset":{"type":"string","enum":["1:2:1","thirds","1:3:1"]},"corners":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":2},"corner_correction":{"type":"object"},"locks":{"type":"object","properties":{"split":{"type":"boolean"},"corners":{"type":"boolean"},"video_frame":{"type":"boolean"}}},"unlock":{"type":"boolean"}}}
 ```
 
 ### `set_project_settings`
@@ -224,6 +235,14 @@
 
 ```json
 {"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}
+```
+
+### `move_layer`
+
+把图层移到另一个区域（左墙 / 右墙 / 中墙两侧区域 / 中墙叠加 center）。默认保持它在画布上的位置（原位置不在新区域里、或 keep_position=false 时放到新区域中央），放在新区域的最上层。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"keep_position":{"type":"boolean"}},"required":["id","wall"]}
 ```
 
 ### `reorder_layer`
@@ -365,10 +384,10 @@
 
 ### `select`
 
-在编辑器中选中对象，方便用户查看：kind=wall(需 wall) / layer / clip / asset (需 id) / none。
+在编辑器中选中对象，方便用户查看：kind=wall(需 wall) / layer / clip / track_clip (V2.. A2.. 上的片段) / asset (需 id) / none。
 
 ```json
-{"type":"object","properties":{"kind":{"type":"string","enum":["none","wall","layer","clip","asset"]},"id":{"type":"string"},"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]}},"required":["kind"]}
+{"type":"object","properties":{"kind":{"type":"string","enum":["none","wall","layer","clip","track_clip","asset"]},"id":{"type":"string"},"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]}},"required":["kind"]}
 ```
 
 ### `set_ui`
@@ -468,10 +487,10 @@
 
 ### `open_settings`
 
-打开设置对话框的某个分页给用户看：venue 场地配置 / output / kiosk / schedule / remote / ai / about。
+打开设置对话框的某个分页给用户看：venue 场地配置 / output / kiosk / schedule / remote / ai / local_ai 本地 AI 组件（语音识别、文字识别模型的下载与管理）/ about。
 
 ```json
-{"type":"object","properties":{"tab":{"type":"string","enum":["venue","output","kiosk","schedule","remote","ai","about"]}}}
+{"type":"object","properties":{"tab":{"type":"string","enum":["venue","output","kiosk","schedule","remote","ai","local_ai","about"]}}}
 ```
 
 
@@ -509,10 +528,10 @@
 
 ### `set_zone`
 
-设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，或 custom 显示自定义背景与图层；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。
+设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，custom 显示自定义背景与图层，join（只用于 bar_left / bar_right）与相邻的左 / 右墙联动：两块区域合成一整块画面，相邻墙的背景（动效、渐变、图片）连续地画过交界线，墙上的图层也可以伸进来，这是让墙角看不出来的最好办法；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。
 
 ```json
-{"type":"object","properties":{"zone":{"type":"string","enum":["left","right","bar_left","bar_right"]},"mode":{"type":"string","enum":["video_blur","custom"]},"blur_mirror":{"type":"boolean"},"bar_width":{"type":"integer"}},"required":["zone"]}
+{"type":"object","properties":{"zone":{"type":"string","enum":["left","right","bar_left","bar_right"]},"mode":{"type":"string","enum":["video_blur","custom","join"]},"blur_mirror":{"type":"boolean"},"bar_width":{"type":"integer"}},"required":["zone"]}
 ```
 
 
@@ -734,10 +753,10 @@
 
 ### `set_video_frame`
 
-设置中墙视频画面框 (像素，相对中墙左上角)：x / y / w / h 任意组合；ratio = video (跟随视频比例) 或 W:H (16:9、4:3、21:9、1:1)；fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域跟随画面框) / clip (跟随当前片段)。中墙两侧区域会自动填满画面框外的空间；单个片段可用 update_clip 的 own_frame + frame 设置独立位置。
+设置中墙视频画面框 (像素，相对中墙左上角)：x / y / w / h 任意组合；ratio = video (跟随视频比例) 或 W:H (16:9、4:3、21:9、1:1)；fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域宽度不变，片段比例不同时空余部分用模糊延伸填充；默认) / clip (两侧区域宽度跟随当前片段的画面，例如横屏后接竖屏时两侧区域变宽)。bars_follow=clip 时宽度怎样变化：bars_transition = transition (跟随片段之间的转场，默认) / timed (片段开始后用 bars_duration 秒过渡) / cut (直接切换)；bars_ease = smooth / linear / out (减速) / back (回弹)。某一段不想让两侧区域变化时，用 update_clip 把它的 bars_keep 设为 true。中墙两侧区域会自动填满画面框外的空间；单个片段可用 update_clip 的 own_frame + frame 设置独立位置。
 
 ```json
-{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"ratio":{"type":"string"},"fill":{"type":"string","enum":["height","wall"]},"center":{"type":"string","enum":["both","horizontal","vertical"]},"bars_follow":{"type":"string","enum":["frame","clip"]}}}
+{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"ratio":{"type":"string"},"fill":{"type":"string","enum":["height","wall"]},"center":{"type":"string","enum":["both","horizontal","vertical"]},"bars_follow":{"type":"string","enum":["frame","clip"]},"bars_transition":{"type":"string","enum":["transition","timed","cut"]},"bars_duration":{"type":"number"},"bars_ease":{"type":"string","enum":["smooth","linear","out","back"]}}}
 ```
 
 ### `reset_video_frame`
@@ -816,5 +835,403 @@
 
 ```json
 {"type":"object","properties":{"id":{"type":"string"},"index":{"type":"integer"},"time":{"type":"number"}}}
+```
+
+
+## 互动
+
+### `list_scripts` · 只读
+
+列出项目里的互动脚本：id、文件名、类型 kind (component 互动组件 / director 总控脚本)、名称与说明、语法检查结果 (check_ok / error / error_line)、声明的参数、用在哪些图层 (及其参数值)、总控脚本是否启用。
+
+### `read_script` · 只读
+
+读取一个脚本的完整源码。line_numbers=true 时每行前加行号 (只用于阅读，edit_script 的 find 不要带行号)。
+
+```json
+{"type":"object","properties":{"script":{"type":"string","description":"脚本 ID 或文件名"},"line_numbers":{"type":"boolean"}},"required":["script"]}
+```
+
+### `write_script`
+
+新建或整体替换一个互动脚本 (Lua 5.4)。script = 要替换的脚本 ID / 文件名 (省略或不存在 = 新建)，name = 文件名，code = 完整源码。写入后立即做语法检查并返回 check_ok / error / error_line / 声明的参数。写之前先用 get_script_api 查接口；写完必须 test_script。新建的组件要用 add_script_layer 放到区域里，总控脚本用 set_director_script 启用。
+
+```json
+{"type":"object","properties":{"script":{"type":"string"},"name":{"type":"string"},"code":{"type":"string"}},"required":["code"]}
+```
+
+### `edit_script`
+
+局部修改脚本：把 find 的原文 (必须与脚本中完全一致，包括缩进；要唯一) 替换为 replace。all=true 替换全部出现处。修改后自动做语法检查。适合改几行，比 write_script 省事。
+
+```json
+{"type":"object","properties":{"script":{"type":"string"},"find":{"type":"string"},"replace":{"type":"string"},"all":{"type":"boolean"}},"required":["script","find","replace"]}
+```
+
+### `delete_script` · ⚠ 需确认
+
+删除一个脚本，以及使用它的所有互动组件图层。
+
+```json
+{"type":"object","properties":{"script":{"type":"string"}},"required":["script"]}
+```
+
+### `add_script_layer`
+
+把一个互动组件脚本放到区域里，成为可触摸的图层。wall = left / right / center / bar_left / bar_right；默认铺满区域 (或脚本 uw.meta 建议的尺寸)；x / y 是框中心在区域内的坐标，width / height 是框大小；params 设置参数值 (名字见脚本的 uw.param)。
+
+```json
+{"type":"object","properties":{"script":{"type":"string"},"wall":{"type":"string","enum":["left","right","center","bar_left","bar_right"]},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"name":{"type":"string"},"params":{"type":"object"}},"required":["script","wall"]}
+```
+
+### `update_script_params`
+
+修改互动组件图层 (layer = 图层 ID) 或已启用的总控脚本 (script) 的参数值。params 只需包含要改的参数，例如 {"color":"#FFB020","radius":500}；值为 null 表示恢复默认。reset=true 先全部恢复默认。
+
+```json
+{"type":"object","properties":{"layer":{"type":"string"},"script":{"type":"string"},"params":{"type":"object"},"reset":{"type":"boolean"}},"required":["params"]}
+```
+
+### `set_director_script`
+
+启用或停用一个总控脚本 (kind = director：负责整个项目的流程，例如待机循环、触摸后播放某段、无人操作自动返回)。可同时用 params 设置参数。通常一个项目只启用一个总控脚本。
+
+```json
+{"type":"object","properties":{"script":{"type":"string"},"enabled":{"type":"boolean"},"params":{"type":"object"}},"required":["script"]}
+```
+
+### `list_components` · 只读
+
+列出软件内置的互动组件 (点击涟漪、粒子跟随、触摸按钮、章节导航、图片轮播、时钟倒计时、数字滚动、小游戏、待机唤醒总控等)。
+
+### `add_component`
+
+把一个内置互动组件加入项目并放到区域 wall (默认左墙)；总控脚本类的组件会被启用。params 可同时设置参数。
+
+```json
+{"type":"object","properties":{"component":{"type":"string"},"wall":{"type":"string","enum":["left","right","center","bar_left","bar_right"]},"params":{"type":"object"}},"required":["component"]}
+```
+
+### `test_script` · 只读
+
+在后台用项目的副本试运行全部互动脚本若干秒 (seconds，默认 2，最多 10)，可注入触摸和事件 events = "秒,tap,x,y;秒,down,x,y;秒,move,x,y;秒,up,x,y;秒,event,名字;秒,key,space" (x / y 为画布像素，左墙在最左边)。返回是否有脚本出错被停用、错误 (带行号)、print 输出、每帧耗时。不会改动项目。
+
+```json
+{"type":"object","properties":{"seconds":{"type":"number"},"events":{"type":"string"}}}
+```
+
+### `get_script_log` · 只读
+
+查看互动脚本的输出与错误 (编辑器画布、互动预览和试运行共用的控制台)，最新的在最后。
+
+```json
+{"type":"object","properties":{"count":{"type":"integer"},"errors_only":{"type":"boolean"}}}
+```
+
+### `get_script_api` · 只读
+
+查询互动脚本接口 (写脚本前先查)。不带 topic 返回主题列表；topic = lifecycle / param / draw / video / layer / time / event / misc，或 all 返回全部。
+
+```json
+{"type":"object","properties":{"topic":{"type":"string"}}}
+```
+
+### `interactive_preview`
+
+打开 (on=true) 或关闭编辑器的互动预览：打开后用户在画布上点击就像触摸墙面。只在用户要求试用时使用。
+
+```json
+{"type":"object","properties":{"on":{"type":"boolean"}}}
+```
+
+
+## 看懂视频
+
+### `analyze_video` · 只读
+
+看懂主视频（播放列表）：程序在本机逐帧分析（镜头、颜色、视频左右边缘色、亮度、节奏），挑出有代表性的画面拼成故事板，同时在本机把视频里的讲话识别成带时间的讲稿（装了语音识别组件时；声音不离开电脑），再请看图模型一起看，返回「视频简报」(主题、章节、读到的文字、讲了什么 narration_summary、可上墙的原句 key_lines、风格、情绪、设计建议) 和测量数据。耗时约半分钟到一分钟，结果有缓存。为视频定制模板时第一步调用。
+
+```json
+{"type":"object","properties":{"source":{"type":"string","description":"默认 playlist；也可以是一个视频素材 ID"},"depth":{"type":"string","enum":["quick","standard","detailed"],"description":"看多少画面，默认 standard"},"focus":{"type":"string","description":"用户特别关心的方面，例如“片中出现的公司名”"},"refresh":{"type":"boolean","description":"忽略缓存重新分析"}}}
+```
+
+### `inspect_video` · 只读
+
+细看视频的一段：在 start–end 秒之间取 4~12 张画面拼成一张高清故事板（start 与 end 相差不到 0.6 秒时取一张大图，适合读小字），然后回答 question。用于确认 analyze_video 里 uncertain 的内容、读出标题或机构名。
+
+```json
+{"type":"object","properties":{"start":{"type":"number"},"end":{"type":"number"},"question":{"type":"string"},"frames":{"type":"integer","minimum":4,"maximum":12}},"required":["start","question"]}
+```
+
+### `review_design` · 只读
+
+检查当前设计的实际效果：在视频的几个时间点渲染整张画布（默认取 analyze_video 里色调差异最大的画面），连同两个墙角的放大图交给看图模型，另外总会带上开场首帧（0 秒），检查入场动画开始前画面是否完整。返回评分和问题清单（每条带具体改法）。定制模板完成后调用，按问题修改，最多 2 轮。
+
+```json
+{"type":"object","properties":{"times":{"type":"array","items":{"type":"number"},"maxItems":3},"focus":{"type":"string"}}}
+```
+
+### `look_at` · 只读
+
+亲眼看一块画面：由你决定看哪里、多大、什么时间。target=image 看一张图片：asset 给图片素材 ID，或 path 给图片文件（用户贴进对话的附件就用它）。target=canvas（默认）看墙面画布的渲染结果：region 选一面墙或区域（left / center / right / bar_left / bar_right / video / corner_left / corner_right / all），或 layer 给图层 ID / 名称（自动带上周围一圈），或 rect [x,y,宽,高]（画布像素）任意框选；time 是时间（秒；不给时取当前播放头，并避开开头入场动画的那两秒；time:0 = 开场首帧，观众最先看到的画面，每次循环开头也是它）。target=window 看软件界面：panel 选 left / canvas / timeline / inspector / ai / all，或 rect（窗口像素）。程序只截这一块并缩放到合适大小（max_size，默认 1280），很宽的范围会自动切段排列；grid=true 叠加画布坐标参考线，方便说出准确位置。question 写要确认什么，返回看图模型的回答。只看需要确认的那一块，比整屏截图清楚得多；改完文字、位置、配色后用它确认效果。看墙角 (corner_left / corner_right) 时结果里带 corner_measured：程序量出的墙角两侧颜色和亮度差，墙角是否有硬边以它为准。
+
+```json
+{"type":"object","properties":{"target":{"type":"string","enum":["canvas","window","image"]},"asset":{"type":"string"},"path":{"type":"string"},"region":{"type":"string","enum":["all","left","center","right","bar_left","bar_right","video","corner_left","corner_right"]},"layer":{"type":"string","description":"图层 ID 或名称"},"rect":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4,"description":"[x,y,宽,高]"},"time":{"type":"number"},"panel":{"type":"string","enum":["all","left","canvas","timeline","inspector","ai"]},"max_size":{"type":"number","description":"图片长边像素，256~2048"},"grid":{"type":"boolean"},"question":{"type":"string","description":"想确认什么"}}}
+```
+
+### `capture_video_still`
+
+把主视频某一秒的画面存为图片素材（可选 blur 模糊 / dark 压暗），用作墙面背景或图层，营造与视频一致的氛围。
+
+```json
+{"type":"object","properties":{"time":{"type":"number"},"style":{"type":"string","enum":["plain","blur","dark"]},"name":{"type":"string"}},"required":["time"]}
+```
+
+### `apply_palette`
+
+按给定调色板给设计重新配色：区域里的背景色、渐变、动效配色、文字和形状颜色按明暗顺序换成新颜色，中性色（黑白灰）基本保留，文字自动保证与背景的对比度。常用于套用内置模板后换成视频的配色（colors 用 analyze_video 测量到的 palette）。
+
+```json
+{"type":"object","properties":{"colors":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":8},"regions":{"type":"array","items":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"description":"默认除中墙外的全部区域"}},"required":["colors"]}
+```
+
+
+## 源码
+
+### `get_animation_source` · 只读
+
+读取图层的自定义动画代码 (Lua) 和写法说明。自定义动画每帧运行一次，直接修改 x / y / scale / rotation / opacity，能做出内置入场 / 循环动画做不到的运动（绕圈、弹跳、抖动、按公式运动、错开节奏的呼吸）。
+
+```json
+{"type":"object","properties":{"layer":{"type":"string","description":"图层 ID；不给时只返回写法说明"}}}
+```
+
+### `set_animation_code`
+
+给图层设置自定义动画代码 (Lua，写法见 get_animation_source 的 guide)。程序先检查并试运行，有错误时不应用并返回带行号的错误。code 为空字符串 = 去掉。check_only=true 只检查。可撤销。
+
+```json
+{"type":"object","properties":{"layer":{"type":"string"},"code":{"type":"string"},"check_only":{"type":"boolean"}},"required":["code"]}
+```
+
+### `get_source` · 只读
+
+读取项目里一个对象的完整源码 (JSON)：target = layer（id 图层 ID：全部属性、文字样式、关键帧、图片编辑 adjust、动画代码 anim_code、动效代码 fx_code）/ region（id = left / center / right / bar_left / bar_right：背景和全部图层）/ clip（id 或 index）/ canvas（画布、分区、画面框、真实转角、畸变矫正）/ project（整个项目）/ plugin（id：插件定义、参数和完整着色器）/ shader（程序内置着色器的源码，只读；不给 id 列出文件名）。需要一次改很多属性、整体调整一面墙的版式、或者普通命令没有覆盖到的细节时，读出来修改，再用 set_source 写回。
+
+```json
+{"type":"object","properties":{"target":{"type":"string","enum":["layer","region","clip","canvas","project","plugin","shader"]},"id":{"type":"string"},"index":{"type":"integer"}},"required":["target"]}
+```
+
+### `set_source`
+
+把修改后的源码写回：target = layer（整体替换这个图层，ID 不变；source 里没写的属性回到默认值）/ region（替换这面墙 / 区域的背景和全部图层；图层缺少 id 或 id 重复时自动分配新的）/ project（替换整个项目的描述；assets 必须保持原样，素材只能通过导入添加）。写入前会检查：字段类型、枚举值、动效 / 动画代码能否编译。可撤销。能用 update_layer、set_wall_background 等普通命令完成的修改仍然优先用它们；set_source 用于大改和它们做不到的事。
+
+```json
+{"type":"object","properties":{"target":{"type":"string","enum":["layer","region","project"]},"id":{"type":"string"},"source":{"type":"object"}},"required":["target","source"]}
+```
+
+### `get_effect_source` · 只读
+
+读取动效的源码 (HLSL)：effect 给内置动效的名字（plexus、dot_grid、aurora…）取它的源码作为改写的起点；或 wall / layer 取那面墙背景 / 那个动效图层当前使用的代码（自定义的或内置的）。code 是可编辑的语句，full_source 是完整、可单独编译的着色器（全部声明、palette 等辅助函数、base / inten 等变量和 main）。结果里的 guide 说明可用的变量、函数和规则。想要内置动效做不到的画面（新的图案、不同的运动方式、把两种动效合在一起）时，先读源码，改写后用 set_effect_code 应用。
+
+```json
+{"type":"object","properties":{"effect":{"type":"string","description":"内置动效名"},"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"layer":{"type":"string","description":"动效图层 ID"}}}
+```
+
+### `set_effect_code`
+
+给一面墙 / 区域的背景 (wall) 或一个动效图层 (layer) 设置自定义动效源码 (HLSL，写法见 get_effect_source 的 guide)。程序先编译：有错误时不应用，并返回带行号的错误信息，改正后重试；编译通过才生效（背景会切换为动效类型）。code 为空字符串 = 清除自定义代码，用回内置动效。check_only=true 只检查能否编译。可撤销。
+
+```json
+{"type":"object","properties":{"wall":{"type":"string","enum":["left","center","right","bar_left","bar_right"]},"layer":{"type":"string"},"code":{"type":"string"},"check_only":{"type":"boolean"}},"required":["code"]}
+```
+
+### `get_template_source` · 只读
+
+读取一个模板（内置或用户的）的完整源码 (JSON)：每个区域的背景、图层、动画、文字样式、配色。用于在现有模板的基础上精确修改，或学习内置模板的做法。include_code=true 时另外返回 effect_sources：模板用到的每个动效（内置的也包括）的完整着色器源码，按「区域.bg」「区域.layers[序号]」列出。
+
+```json
+{"type":"object","properties":{"name":{"type":"string","description":"模板名称或 id"},"include_code":{"type":"boolean"}},"required":["name"]}
+```
+
+### `save_template_source`
+
+把模板源码 (get_template_source 的 source，修改后) 保存为用户模板。name 是新模板的名称（与已有的用户模板同名时覆盖；内置模板不会被改动）；based_on 填源码来自哪个模板，它内嵌的图片会自动带过来。源码里的自定义动效 (fx_code) 会先检查能否编译。保存后用 apply_template 套用。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"},"source":{"type":"object"},"based_on":{"type":"string"}},"required":["name","source"]}
+```
+
+
+## 图片编辑
+
+### `remove_background`
+
+一键去除图片图层的背景（抠图），在本机完成。method = auto（默认：四周是单一颜色时按颜色去除，否则用 AI 抠图模型）/ color（纯色背景：Logo、产品图，边缘最干净；tolerance 0.02~0.45 控制和背景色相差多少以内算背景，默认 0.12）/ ai（照片、人物、复杂背景）。结果是一张带透明背景的新图片素材，图层改用它，原图保留。可撤销。
+
+```json
+{"type":"object","properties":{"id":{"type":"string","description":"图片图层 ID"},"method":{"type":"string","enum":["auto","color","ai"]},"tolerance":{"type":"number"}},"required":["id"]}
+```
+
+### `recolor_layer`
+
+一键换色：把图片图层换成指定颜色。mode = auto（默认：带透明背景的图片整体换色，照片着色）/ solid（整体换成这个颜色，保留透明度；白色 Logo 换成品牌色、深色图标换成白色）/ colorize（着色，保留明暗）。amount 0~1 是强度，0 = 恢复原色。不改动素材。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"color":{"type":"string","description":"#RRGGBB"},"amount":{"type":"number"},"mode":{"type":"string","enum":["auto","solid","colorize"]}},"required":["id","color"]}
+```
+
+### `crop_layer`
+
+裁切图片图层：left / top / right / bottom 是四边各裁掉的比例 (0~0.9)；或 aspect 给出比例（如 1:1、16:9、3:4）做居中裁切，两者可以一起用（先按比例、再单独改某一边）。fit_box（默认 true）让图层的框变成裁切后的形状（宽度不变）。不改动素材，全部填 0 即恢复。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"aspect":{"type":"string"},"fit_box":{"type":"boolean"}},"required":["id"]}
+```
+
+### `reset_image_edits`
+
+清除图片图层的全部编辑（裁切、翻转、调色、换色、圆角），恢复素材原样。其余编辑项用 update_layer 的 patch 设置：{"adjust":{"flip_h":true,"brightness":0.1,"contrast":0.2,"saturation":-1,"hue":30,"invert":false,"radius":0.1}}（字段见 get_property_schema kind=layer 的 adjust）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}
+```
+
+
+## 场景与切屏
+
+### `list_scenes` · 只读
+
+列出场景。场景 = 一套完整的墙面设计（左右墙和中墙两侧区域的背景、图层）；每段主视频可以指定播放时显示哪个场景，不指定时全部片段共用一套。
+
+### `add_scene`
+
+新建场景并开始编辑它。默认复制当前正在编辑的设计；copy_from 可给另一个场景的 ID / 名称，或 empty 从空白开始。clip（片段序号，从 0 开始）让这一段使用新场景。之后的 apply_template、set_wall_background、add_*_layer 等只作用在新场景上——这就是“给第二段视频单独做一套模板”的做法。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"},"copy_from":{"type":"string"},"clip":{"type":"integer"},"clip_id":{"type":"string"}}}
+```
+
+### `set_clip_scene`
+
+指定一段主视频播放时显示哪个场景（scene 给场景 ID 或名称，default = 默认场景）。
+
+```json
+{"type":"object","properties":{"clip":{"type":"integer"},"clip_id":{"type":"string"},"scene":{"type":"string"}},"required":["scene"]}
+```
+
+### `select_scene`
+
+切换正在编辑的场景：画布显示它，之后的墙面修改都作用在它上面（播放头进入另一段视频时会自动换成那一段的场景）。
+
+```json
+{"type":"object","properties":{"scene":{"type":"string"}},"required":["scene"]}
+```
+
+### `rename_scene`
+
+给场景改名。
+
+```json
+{"type":"object","properties":{"scene":{"type":"string"},"name":{"type":"string"}},"required":["scene","name"]}
+```
+
+### `delete_scene`
+
+删除一个场景（默认场景不能删）；使用它的片段回到默认场景。可撤销。
+
+```json
+{"type":"object","properties":{"scene":{"type":"string"}},"required":["scene"]}
+```
+
+### `list_transitions` · 只读
+
+列出内置的全屏切屏过渡，以及每段主视频现在的转场设置。
+
+### `get_transition_source` · 只读
+
+读取全屏切屏过渡的源码 (HLSL) 和写法说明：name 给内置过渡的名称，或 clip 取那一段现在使用的过渡。想要内置里没有的过渡时，读一个接近的，改写后用 set_transition 的 code 应用。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"},"clip":{"type":"integer"},"clip_id":{"type":"string"}}}
+```
+
+### `set_transition`
+
+设置一段主视频切到下一段时的全屏切屏过渡：整张画布（视频 + 三面墙的设计）一起过渡，下一段用了另一个场景时墙面设计也在过渡里换过去。clip 是片段序号（从 0 开始），或 all=true 应用到所有片段。name = 内置过渡名称 (list_transitions)，none = 取消全屏过渡；code = 自定义过渡源码（程序先编译，报错时不应用并返回带行号的错误）；duration = 过渡时长（秒）。
+
+```json
+{"type":"object","properties":{"clip":{"type":"integer"},"clip_id":{"type":"string"},"all":{"type":"boolean"},"name":{"type":"string"},"code":{"type":"string"},"duration":{"type":"number"}}}
+```
+
+
+## 插件
+
+### `list_plugins` · 只读
+
+列出插件：项目里正在用的（参数、当前值、是否自定义代码）、内置插件（border_blend 边界融合、color_grade 统一调色）和用户插件库里的。插件是作用于整张画面的功能（在所有墙面、视频、图层画好之后运行），例如让模糊扩展与两侧区域的分界柔和过渡。
+
+### `add_plugin`
+
+把插件加到项目：kind = 内置插件（border_blend / color_grade），或 library = 插件库里的名称；可同时给 values {参数名: 值}、colors ["#RRGGBB"]。可撤销。
+
+```json
+{"type":"object","properties":{"kind":{"type":"string","enum":["border_blend","color_grade"]},"library":{"type":"string"},"values":{"type":"object"},"colors":{"type":"array","items":{"type":"string"}},"enabled":{"type":"boolean"}}}
+```
+
+### `update_plugin`
+
+调整项目里的插件：values {参数名: 值}（开关用 true/false 或 0/1，选项可以给序号或选项文字）、colors、enabled、name、move（up / down / first / last，插件按顺序执行）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"values":{"type":"object"},"colors":{"type":"array","items":{"type":"string"}},"enabled":{"type":"boolean"},"name":{"type":"string"},"move":{"type":"string","enum":["up","down","first","last"]}},"required":["id"]}
+```
+
+### `remove_plugin`
+
+从项目移除插件（可撤销）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}
+```
+
+### `get_plugin_source` · 只读
+
+读取插件的源码：code 是可编辑的部分（函数体语句），full_source 是完整、可以单独编译的着色器（包含全部声明、辅助函数、参数变量和 main），definition 是参数和颜色的定义，guide 是写法说明。id = 项目里的插件，或 kind = 内置插件；都不给时只返回 guide。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"}}}
+```
+
+### `set_plugin_code`
+
+修改项目里插件的代码（code：函数体语句，或带 main 的完整着色器）；可同时给新的 params / colors 定义（同名参数保留当前值）。先编译，有错误不应用并返回带行号的错误。内置插件给空字符串 = 恢复原来的代码。check_only=true 只检查。可撤销。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"code":{"type":"string"},"params":{"type":"array","items":{"type":"object"}},"colors":{"type":"array","items":{"type":"object"}},"check_only":{"type":"boolean"}},"required":["id","code"]}
+```
+
+### `create_plugin`
+
+写一个新插件并加到项目（写法见 get_plugin_source 的 guide）：name、description、params（[{name 英文标识, label 中文名, type slider|toggle|choice, min, max, default, options "甲|乙"}]，最多 8 个，代码里用同名变量）、colors（[{label, value "#RRGGBB"}]，最多 2 个，代码里是 color1 / color2）、code。先编译，有错误不添加。save=true 同时存进插件库。
+
+```json
+{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"params":{"type":"array","items":{"type":"object"}},"colors":{"type":"array","items":{"type":"object"}},"code":{"type":"string"},"save":{"type":"boolean"},"check_only":{"type":"boolean"}},"required":["name","code"]}
+```
+
+### `save_plugin`
+
+把项目里的插件存进用户插件库（以后在任何项目里都能添加），或给 path 导出成 .uwplugin 文件（可以发给别人导入）。
+
+```json
+{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"path":{"type":"string"}},"required":["id"]}
+```
+
+### `import_plugin`
+
+导入 .uwplugin 文件（别人分享的插件）并加到项目；导入前检查代码能否编译。
+
+```json
+{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}
 ```
 

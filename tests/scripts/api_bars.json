@@ -1,0 +1,7 @@
+[
+  { "cmd": "set_video_frame", "args": { "bars_follow": "clip", "bars_transition": "timed", "bars_duration": 1.5, "bars_ease": "back" } },
+  { "cmd": "get_video_frame", "args": {} },
+  { "cmd": "update_clip", "args": { "index": 0, "patch": { "bars_keep": true } } },
+  { "cmd": "set_video_frame", "args": { "bars_follow": "frame" } },
+  { "cmd": "get_video_frame", "args": {} }
+]

@@ -132,7 +132,7 @@ void editor_export_open(void) {
 static void reveal(const char *path) {
     char *arg = uw_fmt("/select,\"%s\"", path);
     wchar_t *w = uw_utf8_to_wide(arg);
-    ShellExecuteW(NULL, L"open", L"explorer.exe", w, NULL, SW_SHOWNORMAL);
+    uw_shell_open(L"explorer.exe", w);
     uw_free(w);
     uw_free(arg);
 }
@@ -241,6 +241,13 @@ static void options_view(void) {
     ui_prop_begin("声音");
     ui_toggle("ex-audio", &X.opt.audio);
     ui_prop_end();
+    if (E->proj->warp.on) {
+        ui_prop_help("打开后，导出的视频画面已经按「畸变矫正」的设置预先变形，适合交给别的播放器在同一组墙面上播放。\n"
+                     "用本软件播放这个项目时不需要打开：全屏播放和展厅模式会自动矫正。在普通显示器上看，打开后转角附近的横线会略微弯曲，这是正常的。");
+        ui_prop_begin("应用畸变矫正");
+        ui_toggle("ex-warp", &X.opt.warp);
+        ui_prop_end();
+    }
     f64 len = X.custom_range ? UW_MAX(0.0, (f64)X.range[1] - X.range[0]) : dur;
     char d[32];
     fmt_dur(len, d, sizeof d);

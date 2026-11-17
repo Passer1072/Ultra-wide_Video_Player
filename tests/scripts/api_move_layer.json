@@ -1,0 +1,11 @@
+[
+  { "cmd": "move_layer", "args": { "id": "L1", "wall": "right" } },
+  { "cmd": "list_layers", "args": { "wall": "right" } },
+  { "cmd": "move_layer", "args": { "id": "L1", "wall": "right" }, "expect_fail": true },
+  { "cmd": "move_layer", "args": { "id": "L1", "wall": "roof" }, "expect_fail": true },
+  { "cmd": "move_layer", "args": { "id": "L1", "wall": "bar_left", "keep_position": false } },
+  { "cmd": "move_layer", "args": { "id": "L1", "wall": "center" } },
+  { "cmd": "move_layer", "args": { "id": "nope", "wall": "left" }, "expect_fail": true },
+  { "cmd": "check_layout_issues", "args": {} },
+  { "cmd": "undo", "args": {} }
+]

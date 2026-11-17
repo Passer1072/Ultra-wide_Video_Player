@@ -90,10 +90,95 @@ bool api_exec(const char *name, yyjson_val *args, yyjson_mut_doc *doc, yyjson_mu
         return false;
     }
     if (mutating && E->ai_txn == 0) editor_commit();      /* own undo step */
-    bool ok = cmd->fn(&c);
+    bool ok;
+    if (cmd->async) {
+        /* blocking use (scripts, remote): run the job to the end here */
+        void *job = cmd->async->start(&c);
+        ok = job != NULL;
+        if (job) {
+            char prog[128];
+            while (!cmd->async->step(job, prog, sizeof prog)) uw_sleep_ms(5);
+            ok = cmd->async->finish(job, &c);
+        }
+    } else ok = cmd->fn(&c);
     if (mutating && E->ai_txn == 0) editor_commit();
     if (!ok) snprintf(err, errn, "%s", c.err[0] ? c.err : "执行失败");
     return ok;
+}
+
+/* ---- step-by-step execution (AI agent) ------------------------------------------------------------------- */
+struct ApiJob {
+    const ApiCmd   *cmd;
+    yyjson_doc     *in;
+    yyjson_mut_doc *doc;
+    ApiCall         c;
+    void           *state;
+    bool            done, ok;
+    char           *result;      /* synchronous commands / failed start */
+};
+
+static char *result_json(yyjson_mut_doc *doc, yyjson_mut_val *res, bool ok, const char *err) {
+    yyjson_mut_val *root = yyjson_mut_obj(doc);
+    yyjson_mut_obj_add_bool(doc, root, "ok", ok);
+    if (!ok) yyjson_mut_obj_add_strcpy(doc, root, "error", err);
+    if (res && yyjson_mut_obj_size(res) > 0) yyjson_mut_obj_add_val(doc, root, "result", res);
+    yyjson_mut_doc_set_root(doc, root);
+    return yyjson_mut_write(doc, YYJSON_WRITE_ALLOW_INVALID_UNICODE, NULL);
+}
+
+ApiJob *api_job_start(const char *name, const char *args_json) {
+    api_init();
+    ApiJob *j = UW_NEW(ApiJob);
+    j->cmd = api_find(name);
+    if (!j->cmd || !j->cmd->async || !E) {        /* synchronous: run now */
+        j->result = api_exec_json(name, args_json);
+        j->done = true;
+        return j;
+    }
+    j->in = args_json && args_json[0] ? yyjson_read(args_json, strlen(args_json), YYJSON_READ_ALLOW_TRAILING_COMMAS) : NULL;
+    j->doc = yyjson_mut_doc_new(NULL);
+    j->c.args = j->in && yyjson_is_obj(yyjson_doc_get_root(j->in)) ? yyjson_doc_get_root(j->in) : NULL;
+    j->c.doc = j->doc;
+    j->c.out = yyjson_mut_obj(j->doc);
+    if (args_json && args_json[0] && !j->in) snprintf(j->c.err, sizeof j->c.err, "参数不是合法的 JSON");
+    else j->state = j->cmd->async->start(&j->c);
+    if (!j->state) {
+        j->result = result_json(j->doc, j->c.out, false, j->c.err[0] ? j->c.err : "执行失败");
+        j->done = true;
+    }
+    return j;
+}
+
+bool api_job_step(ApiJob *j, char *progress, size_t n) {
+    char tmp[128];
+    if (!progress || !n) { progress = tmp; n = sizeof tmp; }
+    progress[0] = 0;
+    if (j->done) return true;
+    if (j->cmd->async->step(j->state, progress, n)) {
+        j->ok = j->cmd->async->finish(j->state, &j->c);
+        j->state = NULL;
+        j->result = result_json(j->doc, j->c.out, j->ok, j->c.err[0] ? j->c.err : "执行失败");
+        j->done = true;
+    }
+    return j->done;
+}
+
+void api_job_cancel(ApiJob *j) {
+    if (j && !j->done && j->state && j->cmd->async->cancel) j->cmd->async->cancel(j->state);
+}
+
+char *api_job_result(ApiJob *j) {
+    if (!j) return NULL;
+    if (!j->done) {          /* still running: cancel and wait for it */
+        api_job_cancel(j);
+        f64 until = uw_time_now() + 10.0;
+        while (!api_job_step(j, NULL, 0) && uw_time_now() < until) uw_sleep_ms(5);
+    }
+    char *r = j->result;
+    if (j->doc) yyjson_mut_doc_free(j->doc);
+    if (j->in) yyjson_doc_free(j->in);
+    uw_free(j);
+    return r;
 }
 
 char *api_exec_json(const char *name, const char *args_json) {
@@ -109,7 +194,7 @@ char *api_exec_json(const char *name, const char *args_json) {
     if (!ok) yyjson_mut_obj_add_strcpy(doc, root, "error", err);
     if (res && yyjson_mut_obj_size(res) > 0) yyjson_mut_obj_add_val(doc, root, "result", res);
     yyjson_mut_doc_set_root(doc, root);
-    char *s = yyjson_mut_write(doc, 0, NULL);
+    char *s = yyjson_mut_write(doc, YYJSON_WRITE_ALLOW_INVALID_UNICODE, NULL);
     yyjson_mut_doc_free(doc);
     if (in) yyjson_doc_free(in);
     return s;
@@ -146,7 +231,7 @@ char *api_tools_json(int flags_exclude) {
         yyjson_mut_arr_append(arr, tool);
     }
     yyjson_mut_doc_set_root(doc, arr);
-    char *s = yyjson_mut_write(doc, 0, NULL);
+    char *s = yyjson_mut_write(doc, YYJSON_WRITE_ALLOW_INVALID_UNICODE, NULL);
     yyjson_mut_doc_free(doc);
     return s;
 }

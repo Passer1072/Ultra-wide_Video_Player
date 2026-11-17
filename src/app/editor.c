@@ -1,12 +1,19 @@
 #include "editor.h"
+#include "app_mode.h"
 #include "player_app.h"
 #include "ui_host.h"
 #include "../project/package.h"
 #include "../platform/dialogs.h"
 #include "../gfx/image.h"
+#include "../project/refl.h"
+#include "../compose/layers.h"
+#include "../vision/cutout.h"
+#include "stb_image_write.h"
 #include "../media/audio_out.h"
 #include "settings.h"
 #include "editor_ui.h"
+#include "venue_adjust.h"
+#include "live_link.h"
 #include "debug_overlay.h"
 #include "../project/venue.h"
 #include "library.h"
@@ -126,7 +133,7 @@ void editor_replace_project(UwProject *p, bool keep_time) {
     E->media_dirty = false;
     /* drop a selection that no longer exists */
     if (E->sel == SEL_LAYER && !project_find_layer(p, E->sel_id, NULL, NULL)) E->sel = SEL_NONE;
-    if (E->sel == SEL_CLIP && !project_find_clip(p, E->sel_id, NULL)) E->sel = SEL_NONE;
+    if ((E->sel == SEL_CLIP || E->sel == SEL_FILL) && !project_find_clip(p, E->sel_id, NULL)) E->sel = SEL_NONE;
     if (E->sel == SEL_TCLIP && !project_find_tclip(p, E->sel_id, NULL)) E->sel = SEL_NONE;
     if (E->sel == SEL_ASSET && !project_find_asset(p, E->sel_id)) E->sel = SEL_NONE;
     ui_request_redraw();
@@ -161,6 +168,7 @@ void editor_redo(void) {
 
 /* ---- selection ---------------------------------------------------------------------------------- */
 void editor_select(SelKind k, UwWallId wall, const char *id) {
+    E->sel_from_list = false;              /* the layer list / timeline set it again after calling this */
     E->sel = k;
     E->sel_wall = wall;
     snprintf(E->sel_id, UW_ID_LEN, "%s", id ? id : "");
@@ -497,7 +505,7 @@ bool editor_remove_clip(const char *id) {
     regions_snapshot(old);
     uw_vec_remove(E->proj->clips, (size_t)idx);
     regions_relayout(old);
-    if (E->sel == SEL_CLIP && !strcmp(E->sel_id, id)) E->sel = SEL_NONE;
+    if ((E->sel == SEL_CLIP || E->sel == SEL_FILL) && !strcmp(E->sel_id, id)) E->sel = SEL_NONE;
     editor_changed(true);
     return true;
 }
@@ -543,7 +551,7 @@ UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id,
     project_new_id(E->proj, "L", l.id);
     l.x = wr.w * 0.5f;
     l.y = wr.h * 0.5f;
-    static const char *names[] = { "图片", "文字", "视频", "动效", "形状" };
+    static const char *names[] = { "图片", "文字", "视频", "动效", "形状", "互动组件" };
     l.name = uw_strdup(names[type]);
     switch (type) {
     case UW_LAYER_TEXT:
@@ -584,6 +592,17 @@ UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id,
         l.w = wr.w * 0.6f;
         l.h = 280;
         break;
+    case UW_LAYER_SCRIPT: {       /* interactive component: fills the region unless the script suggests a size */
+        const UwAsset *a = asset_id ? project_find_asset(E->proj, asset_id) : NULL;
+        if (a) {
+            snprintf(l.asset, UW_ID_LEN, "%s", a->id);
+            uw_free(l.name);
+            l.name = uw_strdup(a->name ? a->name : names[type]);
+        }
+        l.w = wr.w;
+        l.h = wr.h;
+        break;
+    }
     default: break;
     }
     uw_vec_push(E->proj->walls[wall].layers, l);
@@ -591,6 +610,38 @@ UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id,
     editor_select(SEL_LAYER, wall, res->id);
     editor_changed(false);
     return res;
+}
+
+UwLayer *editor_move_layer_to(const char *id, UwWallId target, bool quiet) {
+    UwProject *p = E->proj;
+    UwWallId w;
+    int idx;
+    UwLayer *l = project_find_layer(p, id, &w, &idx);
+    if (!l || (int)target < 0 || target >= UW_REGION_COUNT) return NULL;
+    if (target == w) return l;
+    const char *why = NULL;
+    if (project_region_source(p, target) != target) why = "它跟随另一侧（左右联动），不能单独放图层";
+    else if (editor_region_locked(target) || editor_region_locked(w)) why = "区域已锁定";
+    else if (project_wall_rect(p, target).w < 1) why = "这个区域现在没有宽度";
+    if (why) {
+        if (!quiet) ui_toast(UI_TOAST_WARNING, "不能移到「%s」：%s", project_wall_name(target), why);
+        return NULL;
+    }
+    UwRect a = project_wall_rect(p, w), b = project_wall_rect(p, target);
+    editor_changed(false);
+    UwLayer moved = *l;                   /* owns its strings: removed from the old vec without freeing */
+    uw_vec_remove(p->walls[w].layers, (size_t)idx);
+    moved.x += a.x - b.x;                 /* same place on the canvas */
+    moved.y += a.y - b.y;
+    if (moved.x < 0 || moved.x > b.w) moved.x = b.w * 0.5f;    /* that place is not in the new region: its middle */
+    if (moved.y < 0 || moved.y > b.h) moved.y = b.h * 0.5f;
+    moved.from_template = false;          /* re-applying a template must not remove it from its new region */
+    moved.role[0] = 0;
+    uw_vec_push(p->walls[target].layers, moved);
+    bool from_list = E->sel_from_list;
+    editor_select(SEL_LAYER, target, id);
+    E->sel_from_list = from_list;
+    return &p->walls[target].layers[uw_vec_len(p->walls[target].layers) - 1];
 }
 
 bool editor_delete_layer(const char *id) {
@@ -649,6 +700,36 @@ bool editor_move_layer(const char *id, int delta) {
     return true;
 }
 
+/* the asset's data can be read: inside the open package, or its source file exists */
+bool editor_asset_available(const UwAsset *a) {
+    if (!a || a->type == UW_ASSET_SCRIPT) return true;
+    if (a->blob && E->package && package_has_blob((UwPackage *)E->package, a->blob)) return true;
+    return a->src_path && uw_file_exists(a->src_path);
+}
+
+/* point an asset at another file ("替换文件…"): layers, clips and backgrounds that use it follow */
+bool editor_relink_asset(const char *id, const char *path) {
+    UwAsset *a = project_find_asset(E->proj, id);
+    if (!a || !path || !uw_file_exists(path)) return false;
+    editor_changed(true);
+    uw_free(a->src_path);
+    a->src_path = uw_strdup(path);
+    uw_free(a->blob);
+    a->blob = NULL;               /* embedded again on the next save */
+    a->size = uw_file_size(path);
+    a->crc = 0;
+    if (a->type == UW_ASSET_VIDEO || a->type == UW_ASSET_AUDIO) {
+        MediaInfo mi;
+        if (media_probe(path, NULL, &mi)) a->info = mi;
+    }
+    thumbs_clear();
+    layers_res_purge(composer_res(E->comp));
+    E->media_dirty = true;
+    if (E->pb) playback_set_project(E->pb, E->proj, true);
+    UW_LOGI("asset %s relinked to %s", id, path);
+    return true;
+}
+
 bool editor_delete_asset(const char *id) {
     UwAsset *a = project_find_asset(E->proj, id);
     if (!a) return false;
@@ -657,13 +738,18 @@ bool editor_delete_asset(const char *id) {
         if (!strcmp(E->proj->clips[i].asset, id)) uw_vec_remove(E->proj->clips, (size_t)i);
     for (size_t i = 0; i < uw_vec_len(E->thumbs); i++)
         if (!strcmp(E->thumbs[i].asset, id)) { gfx_texture_release(&E->thumbs[i].tex); uw_vec_remove(E->thumbs, i); break; }
+    /* director scripts that ran it go with it */
+    for (int i = (int)uw_vec_len(E->proj->scripts) - 1; i >= 0; i--)
+        if (!strcmp(E->proj->scripts[i].asset, id)) { uw_free(E->proj->scripts[i].params); uw_vec_remove(E->proj->scripts, (size_t)i); }
+    bool media = a->type != UW_ASSET_SCRIPT;
     size_t idx = (size_t)(a - E->proj->assets);
     uw_free(a->name);
     uw_free(a->src_path);
     uw_free(a->blob);
+    uw_free(a->code);
     uw_vec_remove(E->proj->assets, idx);
     if (E->sel == SEL_ASSET && !strcmp(E->sel_id, id)) E->sel = SEL_NONE;
-    editor_changed(true);
+    editor_changed(media);
     return true;
 }
 
@@ -672,12 +758,157 @@ void editor_set_split(int a, int b) {
     a = UW_CLAMP(a, 0, p->canvas_w);
     b = UW_CLAMP(b, a, p->canvas_w);
     if (a == p->split[0] && b == p->split[1]) return;
+    project_detach_corners(p);          /* the true corners are physical: they stay where they are */
     UwRect old[UW_REGION_COUNT];
     regions_snapshot(old);
     p->split[0] = a;
     p->split[1] = b;
     regions_relayout(old);
     editor_changed(false);
+}
+
+static int g_follow_clip = -2;
+
+void editor_scene_follow(void) {
+    UwProject *p = E->proj;
+    if (!project_scene_count(p)) { g_follow_clip = -2; return; }
+    int ci = project_clip_at(p, editor_time());
+    if (ci == g_follow_clip) return;
+    g_follow_clip = ci;
+    if (ci < 0) return;
+    int s = project_clip_scene(p, &p->clips[ci]);
+    if (s == p->scene_cur) return;
+    editor_commit();
+    project_scene_activate(p, s);
+    if (E->sel == SEL_LAYER && !project_find_layer(p, E->sel_id, NULL, NULL)) E->sel = SEL_NONE;
+    E->canvas_dirty = true;
+    library_invalidate_previews();
+    ui_request_redraw();
+}
+
+void editor_scene_select(int idx) {
+    UwProject *p = E->proj;
+    if (idx < 0 || idx >= project_scene_count(p)) return;
+    editor_commit();
+    project_scene_activate(p, idx);
+    g_follow_clip = project_clip_at(p, editor_time());        /* stays until the playhead enters another clip */
+    if (E->sel == SEL_LAYER && !project_find_layer(p, E->sel_id, NULL, NULL)) E->sel = SEL_NONE;
+    E->canvas_dirty = true;
+    library_invalidate_previews();
+    ui_request_redraw();
+}
+
+int editor_scene_new_for_clip(int clip_index, const char *name) {
+    UwProject *p = E->proj;
+    editor_commit();
+    int idx = project_scene_add(p, name, -1);
+    if (clip_index >= 0 && (size_t)clip_index < uw_vec_len(p->clips)) snprintf(p->clips[clip_index].scene, UW_ID_LEN, "%s", p->scenes[idx].id);
+    editor_scene_select(idx);
+    editor_changed(true);
+    editor_commit();
+    return idx;
+}
+
+void editor_clip_set_screen_fx(UwClip *c, const char *name, const char *code) {
+    if (!c) return;
+    const char *in = code && code[0] ? refl_intern(code) : NULL;
+    snprintf(c->screen_fx, sizeof c->screen_fx, "%s", in ? "custom" : (name ? name : ""));
+    c->screen_code = in;
+    if (c->screen_fx[0]) {                 /* the whole-screen transition uses the cross-fade's overlap */
+        c->transition = UW_TR_CROSSFADE;
+        if (c->transition_dur < 0.1) c->transition_dur = 1.0;
+    }
+    editor_changed(true);
+}
+
+void editor_set_corners(int left, int right) {
+    UwProject *p = E->proj;
+    left = left <= 0 ? 0 : UW_CLAMP(left, 1, p->canvas_w - 1);
+    right = right <= 0 ? 0 : UW_CLAMP(right, 1, p->canvas_w - 1);
+    if (left == p->corner[0] && right == p->corner[1]) return;
+    p->corner[0] = left;
+    p->corner[1] = right;
+    editor_changed(false);
+}
+
+static void png_sink(void *ctx, void *data, int size) {
+    u8 **v = (u8 **)ctx;
+    for (int i = 0; i < size; i++) uw_vec_push(*v, ((u8 *)data)[i]);
+}
+
+/* straight-alpha RGBA of an image asset (uw_free) */
+static u8 *asset_pixels(const UwAsset *a, int *w, int *h) {
+    void *data;
+    size_t size;
+    u8 *px = NULL;
+    if (!a || !asset_read_all(a, &data, &size)) return NULL;
+    if (!image_load_rgba_mem(data, size, w, h, &px)) px = NULL;
+    uw_free(data);
+    return px;
+}
+
+bool editor_layer_cutout(const char *layer_id, int method, f32 tolerance, char *summary, size_t sn, char *err, size_t errn) {
+    UwLayer *l = project_find_layer(E->proj, layer_id, NULL, NULL);
+    if (!l || l->type != UW_LAYER_IMAGE) { snprintf(err, errn, "需要一个图片图层"); return false; }
+    const UwAsset *a = project_find_asset(E->proj, l->asset);
+    int w = 0, h = 0;
+    u8 *px = asset_pixels(a, &w, &h);
+    if (!px) { snprintf(err, errn, "读不出这张图片"); return false; }
+    CutoutInfo ci;
+    if (!cutout_run(px, w, h, (CutoutMethod)UW_CLAMP(method, 0, 2), tolerance, &ci, err, errn)) { uw_free(px); return false; }
+    u8 *png = NULL;
+    stbi_write_png_to_func(png_sink, &png, w, h, 4, px, w * 4);
+    uw_free(px);
+    char *base = uw_localappdata_dir(), *dir = uw_path_join(base, "cutouts");
+    uw_mkdirs(dir);
+    char stem[96], nm[160];
+    snprintf(stem, sizeof stem, "%s", a->name ? a->name : "图片");
+    char *dot = strrchr(stem, '.');
+    if (dot) *dot = 0;
+    snprintf(nm, sizeof nm, "%s_去背景_%08x.png", stem, uw_hash_bytes(png, uw_vec_len(png), 7));
+    char *path = uw_path_join(dir, nm);
+    bool ok = uw_vec_len(png) > 0 && uw_write_file(path, png, uw_vec_len(png));
+    uw_vec_free(png);
+    uw_free(base);
+    uw_free(dir);
+    if (!ok) { uw_free(path); snprintf(err, errn, "保存抠好的图片失败"); return false; }
+    editor_commit();
+    size_t before = uw_vec_len(E->proj->assets);
+    char *one[1] = { path };
+    editor_import_quiet(true);
+    editor_import(one, 1, false);
+    editor_import_quiet(false);
+    uw_free(path);
+    if (uw_vec_len(E->proj->assets) <= before) { snprintf(err, errn, "导入抠好的图片失败"); return false; }
+    l = project_find_layer(E->proj, layer_id, NULL, NULL);          /* the asset list moved */
+    if (!l) { snprintf(err, errn, "图层不见了"); return false; }
+    snprintf(l->asset, UW_ID_LEN, "%s", E->proj->assets[uw_vec_len(E->proj->assets) - 1].id);
+    editor_changed(true);
+    editor_commit();
+    if (summary) snprintf(summary, sn, "%s，去掉了 %.0f%% 的画面", ci.used == CUTOUT_AI ? "AI 抠图" : "按纯色背景去除", ci.removed * 100.0f);
+    return true;
+}
+
+bool editor_layer_recolor(const char *layer_id, UwColor c, f32 amount, int mode) {
+    UwLayer *l = project_find_layer(E->proj, layer_id, NULL, NULL);
+    if (!l || l->type != UW_LAYER_IMAGE) return false;
+    if (mode < 0) {            /* a picture with real transparency is a logo / icon: one flat colour; a photo keeps its shading */
+        mode = 1;
+        int w = 0, h = 0;
+        u8 *px = asset_pixels(project_find_asset(E->proj, l->asset), &w, &h);
+        if (px) {
+            size_t n = (size_t)w * h, clear = 0;
+            for (size_t i = 0; i < n; i += 7) if (px[i * 4 + 3] < 128) clear++;
+            if (clear * 7 > n / 20) mode = 0;
+            uw_free(px);
+        }
+    }
+    l->adjust.tint = c;
+    l->adjust.tint.a = 1;
+    l->adjust.tint_amount = UW_CLAMP(amount, 0.0f, 1.0f);
+    l->adjust.tint_mode = mode ? 1 : 0;
+    editor_changed(false);
+    return true;
 }
 
 void editor_apply_venue(const UwVenue *v) {
@@ -870,6 +1101,7 @@ bool editor_save_to(const char *path) {
     bool ok = package_save(path, E->proj, (UwPackage *)E->package, false, save_progress, &sp, err, sizeof err);
     if (!ok) {
         ui_toast(UI_TOAST_ERROR, "保存失败: %s", err);
+        editor_status("保存失败");
         return false;
     }
     /* reopen so blobs resolve from the saved file */
@@ -882,7 +1114,8 @@ bool editor_save_to(const char *path) {
     uw_free(E->clean_json);
     E->clean_json = snapshot();
     editor_status("已保存 %s", uw_path_filename(path));
-    ui_toast(UI_TOAST_SUCCESS, "已保存到 %s", uw_path_filename(path));
+    if (package_save_warning()[0]) ui_toast(UI_TOAST_WARNING, "已保存到 %s。注意：%s", uw_path_filename(path), package_save_warning());
+    else ui_toast(UI_TOAST_SUCCESS, "已保存到 %s", uw_path_filename(path));
     autosave_clear();
     return true;
 }
@@ -928,6 +1161,7 @@ void editor_play_fullscreen(void) { E->want_play_fullscreen = true; }
 
 static void run_fullscreen(void) {
     E->want_play_fullscreen = false;
+    editor_ix_preview_stop();
     editor_commit();
     f64 t = editor_time();
     playback_destroy(E->pb);
@@ -1036,11 +1270,24 @@ static void recover_dialog(void) {
 /* ---- host callbacks --------------------------------------------------------------------------------------- */
 static void before_ui(void *u, f64 now) {
     UW_UNUSED(u);
+    live_link_update(now);
+    venue_adjust_prepare();
+    editor_scene_follow();
+    /* the open .uwv must stay the place assets are read from: on a machine without the original files (the exhibition
+       PC) everything turns black the moment something else takes that role and does not give it back */
+    if (E->package && g_asset_source.user != E->package) {
+        UW_LOGW("editor: asset source was replaced - restoring the open package");
+        package_set_asset_source((UwPackage *)E->package);
+        E->media_dirty = true;
+        thumbs_clear();
+        layers_res_purge(composer_res(E->comp));
+    }
 #ifdef UW_HAS_AI
     ai_update();
 #endif
     editor_export_tick();
     library_tick();
+    editor_ix_tick();
     autosave_tick(now);
     debug_tick(now);
     if (E->want_play_fullscreen) run_fullscreen();
@@ -1053,10 +1300,13 @@ static void before_ui(void *u, f64 now) {
     if (!E->pb) return;
     f64 t = playback_update(E->pb);
     bool playing = editor_playing();
-    if (playing || E->canvas_dirty || fabs(t - E->preview_t) > 1e-6 || !playback_all_ready(E->pb)) {
+    if (playing || E->canvas_dirty || fabs(t - E->preview_t) > 1e-6 || !playback_all_ready(E->pb) || editor_ix_preview_active()) {
         f64 tc = uw_time_now();
         ComposeFrame cf;
         playback_compose_input(E->pb, &cf);
+        editor_ix_frame(cf.t_free);
+        if (editor_ix_preview_active()) playback_compose_input(E->pb, &cf);    /* scripts may have jumped */
+        cf.black = UW_MAX(cf.black, editor_ix_black());
         cf.draft = false;
         gfx_target_ensure(&E->canvas, E->proj->canvas_w, E->proj->canvas_h, UW_CANVAS_FORMAT, true);
         gfx_timer_begin(&s_compose_gpu);
@@ -1086,6 +1336,7 @@ void editor_render_canvas_now(bool settled) {
     if (E->media_dirty) { E->media_dirty = false; playback_set_project(E->pb, E->proj, true); }
     ComposeFrame cf;
     playback_compose_input(E->pb, &cf);
+    editor_ix_frame(cf.t_free);
     cf.draft = false;
     if (settled && cf.iteration < 1) cf.iteration = 1;   /* whole-timeline layers in their final pose (entrance done) */
     gfx_target_ensure(&E->canvas, E->proj->canvas_w, E->proj->canvas_h, UW_CANVAS_FORMAT, true);
@@ -1098,13 +1349,17 @@ static bool wants_frame(void *u) {
 #ifdef UW_HAS_AI
     if (ai_busy()) return true;
 #endif
-    return editor_playing() || E->canvas_dirty || E->want_play_fullscreen || editor_export_running();
+    if (live_link_wants_frame()) return true;
+    return editor_playing() || E->canvas_dirty || E->want_play_fullscreen || editor_export_running() || editor_ix_preview_active();
 }
 
 static void on_event(void *u, const UwEvent *e) {
     UW_UNUSED(u);
     if (e->type == UW_EV_DROP_FILES && e->nfiles > 0) {
-        /* a dropped project opens it; media files are imported */
+        /* a dropped project opens it; media files are imported; onto the AI panel they become attachments */
+#ifdef UW_HAS_AI
+        if (E->ai_open && ai_panel_over()) { ai_panel_attach_files(e->files, e->nfiles); return; }
+#endif
         if (e->nfiles == 1 && uw_is_media_ext(e->files[0], UW_FILES_PROJECT)) {
             if (editor_confirm_discard()) editor_open(e->files[0]);
         } else {
@@ -1115,13 +1370,18 @@ static void on_event(void *u, const UwEvent *e) {
 
 static bool on_close(void *u) {
     UW_UNUSED(u);
-    return editor_confirm_discard();
+    if (live_link_is_host()) { live_link_shutdown(); return true; }   /* preview end: nothing of its own to save */
+    venue_adjust_cancel();          /* unapplied venue adjustments are dropped, the window leaves fullscreen first */
+    if (editor_confirm_discard()) { live_link_shutdown(); return true; }
+    app_take_switch(NULL, 0);       /* the user cancelled: a pending "switch to play mode / start page" is off too */
+    return false;
 }
 
 static void build(void *u, UwWindow *win, int w, int h) {
     UW_UNUSED(u);
     E->win = win;
     editor_build_ui(w, h);
+    live_link_dialog();
     recover_dialog();
 }
 
@@ -1165,6 +1425,7 @@ static void ai_stop_all(void) {
 }
 
 void editor_shutdown(void) {
+    editor_ix_shutdown();
     gfx_timer_release(&s_compose_gpu);
     playback_destroy(E->pb);
     thumbs_clear();
@@ -1197,7 +1458,32 @@ int editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, const
     if (sel_kind >= 20 && sel_kind < 26) { E->left_tab = 3; library_ui_set_category(sel_kind - 20); }
     if (sel_kind == 26) library_open_gallery();
     if (sel_kind == 27) editor_export_open();
+    if (sel_kind == 28) E->left_tab = 4;
+    {   /* UW_SHOT_SCRIPT=<name or id>[:line] opens the script editor; UW_SHOT_IXPREVIEW=1 starts the interactive preview */
+        const char *ss = getenv("UW_SHOT_SCRIPT");
+        if (ss) {
+            char nm[96];
+            int line = 1;
+            snprintf(nm, sizeof nm, "%s", ss);
+            char *c = strrchr(nm, ':');
+            if (c && c[1] >= '0' && c[1] <= '9') { line = atoi(c + 1); *c = 0; }
+            UwAsset *a = project_find_script(E->proj, nm);
+            if (a) editor_script_open(a->id, line);
+        }
+        if (getenv("UW_SHOT_IXPREVIEW")) editor_ix_preview_start();
+        if (getenv("UW_SHOT_SYNC")) editor_ix_sync_start(getenv("UW_SHOT_SYNC"));
+    }
     if (sel_kind >= 10 && sel_kind < 10 + SET_TAB_COUNT) editor_open_settings(sel_kind - 10);
+    if (getenv("UW_SHOT_VENUE_ADJUST")) venue_adjust_open();
+    if (live_link_host_requested() || getenv("UW_LIVE_HOST")) live_link_host_start();
+    if (getenv("UW_SHOT_LIVE_DIALOG")) live_link_open_dialog();
+    if (getenv("UW_SHOT_SCREEN_FX")) screen_fx_dialog_open();
+    if (getenv("UW_SHOT_ANIM_CODE") && uw_vec_len(E->proj->walls[0].layers)) fx_code_open_animation(E->proj->walls[0].layers[0].id);
+    if (getenv("UW_SHOT_FX_CODE")) fx_code_open_bg(UW_WALL_LEFT);
+    if (getenv("UW_LIVE_CONNECT")) {                     /* tests: "ip,code" */
+        char ip[64] = "", code[16] = "";
+        if (sscanf(getenv("UW_LIVE_CONNECT"), "%63[^,],%15s", ip, code) == 2) live_link_connect(ip, code);
+    }
     { const char *sc = getenv("UW_SHOT_SCROLL"); g_shot_scroll = sc ? (f32)atof(sc) : 0; }
     if (getenv("UW_DEBUG_OVERLAY")) debug_overlay_set(true);
     {   /* UW_SHOT_LAYER=<wall>:<index> selects that layer (layout checks of every inspector) */
@@ -1206,7 +1492,7 @@ int editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, const
         if (sl && sscanf(sl, "%d:%d", &sw, &si) == 2 && sw >= 0 && sw < UW_REGION_COUNT && si >= 0 && si < (int)uw_vec_len(E->proj->walls[sw].layers))
             editor_select(SEL_LAYER, (UwWallId)sw, E->proj->walls[sw].layers[si].id);
     }
-    ai_start(false);
+    ai_start(getenv("UW_SHOT_AI_SESSION") != NULL);   /* opening a saved conversation needs the stored list */
 #ifdef UW_HAS_AI
     {   /* UW_SHOT_SESSIONS=1: a few demo conversations and the conversation list */
         static const char *demo[] = { "左墙改成科技风的企业欢迎页", "用视频主色统一左右墙配色", "开机自动全屏播放怎么设置？", "年会主题：红金配色 + 倒计时" };
@@ -1214,6 +1500,18 @@ int editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, const
             for (int k = 0; k < 4; k++) { ai_sessions_new(); ai_debug_push(true, demo[k]); ai_debug_push(false, "好的，已完成。"); }
             ai_sessions_rename(ai_sessions_current(), "年会主题方案");
             ai_panel_show_sessions(true);
+            E->ai_open = true;
+        }
+        const char *os = getenv("UW_SHOT_AI_SESSION");   /* UW_SHOT_AI_SESSION=<id>: open a saved conversation */
+        if (os && ai_sessions_open(os)) E->ai_open = true;
+        const char *at = getenv("UW_SHOT_ATTACH");      /* UW_SHOT_ATTACH=a|b|c: files attached to the next AI message */
+        if (at && at[0]) {
+            char buf[2048];
+            snprintf(buf, sizeof buf, "%s", at);
+            char *paths[12];
+            int n = 0;
+            for (char *s = strtok(buf, "|"); s && n < 12; s = strtok(NULL, "|")) paths[n++] = s;
+            ai_panel_attach_files(paths, n);
             E->ai_open = true;
         }
     }
@@ -1236,7 +1534,10 @@ int editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, const
         }
     }
 #endif
-    editor_seek(5.0);
+    {   /* UW_SHOT_SEEK=<seconds>: playhead position of the shot (default 5 s) */
+        const char *ss = getenv("UW_SHOT_SEEK");
+        editor_seek(ss && *ss ? atof(ss) : 5.0);
+    }
     /* let decoders deliver the first frame */
     for (int i = 0; i < 200 && (!playback_all_ready(E->pb) || E->canvas_dirty); i++) { before_ui(NULL, uw_time_now()); uw_sleep_ms(10); }
     UiHostCallbacks cb;
@@ -1264,6 +1565,8 @@ int editor_run(const char *open_path) {
     /* development aids: UW_DEBUG_OVERLAY=1 opens the statistics panel, UW_AUTOPLAY=1 starts playback */
     if (getenv("UW_DEBUG_OVERLAY")) debug_overlay_set(true);
     if (getenv("UW_AUTOPLAY") && !editor_playing()) editor_toggle_play();
+    if (!g_settings.assoc_nag_off && sys_file_assoc_elsewhere())
+        ui_toast(UI_TOAST_WARNING, "双击 .uwv 文件会打开另一份 UltraWall（可能是旧版本）。可在 设置 › 展厅模式 改为这个版本");
     UiHostCallbacks cb;
     memset(&cb, 0, sizeof cb);
     cb.build = build;

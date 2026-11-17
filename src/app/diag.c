@@ -5,6 +5,51 @@
 #include "../engine/playback.h"
 #include "../platform/window.h"
 #include "../media/audio_out.h"
+#include <dbghelp.h>
+
+/* ---- crash dumps --------------------------------------------------------------------------------------------- */
+typedef BOOL (WINAPI *MiniDumpWriteDumpFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
+                                           PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+static wchar_t g_dump_dir[MAX_PATH];
+
+static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
+    static volatile LONG once;
+    if (InterlockedExchange(&once, 1)) return EXCEPTION_CONTINUE_SEARCH;
+    UW_LOGE("crash: exception 0x%08lx at %p", ep->ExceptionRecord->ExceptionCode, ep->ExceptionRecord->ExceptionAddress);
+    HMODULE dh = LoadLibraryW(L"dbghelp.dll");
+    MiniDumpWriteDumpFn fn = dh ? (MiniDumpWriteDumpFn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
+    if (fn && g_dump_dir[0]) {
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        wchar_t path[MAX_PATH + 64];
+        swprintf(path, UW_ARRAY_COUNT(path), L"%ls\\crash_%04d%02d%02d_%02d%02d%02d.dmp", g_dump_dir, st.wYear, st.wMonth, st.wDay, st.wHour,
+                 st.wMinute, st.wSecond);
+        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            MINIDUMP_EXCEPTION_INFORMATION mi = { GetCurrentThreadId(), ep, FALSE };
+            fn(GetCurrentProcess(), GetCurrentProcessId(), f, (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo),
+               &mi, NULL, NULL);
+            CloseHandle(f);
+            char *u = uw_wide_to_utf8(path);
+            UW_LOGE("crash dump written: %s", u);
+            uw_free(u);
+        }
+    }
+    uw_log_shutdown();
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void diag_install_crash_handler(void) {
+    char *base = uw_localappdata_dir();
+    char *logs = uw_path_join(base, "logs");
+    uw_mkdirs(logs);
+    wchar_t *w = uw_utf8_to_wide(logs);
+    wcsncpy(g_dump_dir, w, MAX_PATH - 1);
+    uw_free(w);
+    uw_free(logs);
+    uw_free(base);
+    SetUnhandledExceptionFilter(crash_filter);
+}
 
 void diag_sysinfo(void) {
     IDXGIFactory1 *f = NULL;
@@ -44,6 +89,57 @@ void diag_sysinfo(void) {
     UwAudioDevice ad[32];
     int na = audio_out_list(ad, 32);
     for (int i = 0; i < na; i++) printf("[%d] %s%s\n", i, ad[i].name, ad[i].is_default ? " (default)" : "");
+}
+
+/* The editor's transport sequence without a window: seek while paused, show the frame, play; then pause, wait and
+   play again. Prints the state four times a second and what playback waits for. Returns 1 when it stayed stuck in
+   "buffering" at the end of either run. */
+int diag_playtest(UwProject *proj, f64 seek_t, f64 seconds) {
+    Composer *comp = composer_create();
+    Playback *pb = playback_create(proj, true, NULL);
+    GfxTarget canvas = { 0 };
+    gfx_target_ensure(&canvas, proj->canvas_w, proj->canvas_h, UW_CANVAS_FORMAT, false);
+    int stuck = 0;
+    playback_seek(pb, seek_t);
+    for (int phase = 0; phase < 2; phase++) {
+        /* paused at the playhead, composing like the editor does (frames get consumed) */
+        f64 t_end = uw_time_now() + (phase == 0 ? 1.5 : 0.7);
+        while (uw_time_now() < t_end) {
+            playback_update(pb);
+            ComposeFrame cf;
+            playback_compose_input(pb, &cf);
+            composer_render(comp, &cf, &canvas);
+            uw_sleep_ms(16);
+        }
+        PlaybackStatus st0;
+        playback_status(pb, &st0);
+        printf("playtest: %s at %.2f s\n", phase == 0 ? "play" : "pause, then play again", st0.time);
+        playback_play(pb);
+        f64 t0 = uw_time_now(), next_print = t0;
+        PlaybackStatus st;
+        memset(&st, 0, sizeof st);
+        while (uw_time_now() - t0 < seconds) {
+            playback_update(pb);
+            ComposeFrame cf;
+            playback_compose_input(pb, &cf);
+            composer_render(comp, &cf, &canvas);
+            playback_status(pb, &st);
+            if (uw_time_now() >= next_print) {
+                char why[400];
+                int nb = st.waiting ? playback_debug_blockers(pb, why, sizeof why) : 0;
+                printf("  +%.2fs  time %.2f  %s%s%s\n", uw_time_now() - t0, st.time, st.waiting ? "BUFFERING" : "playing", nb ? "  waiting for: " : "", nb ? why : "");
+                next_print += 0.25;
+            }
+            uw_sleep_ms(16);
+        }
+        if (st.waiting) { stuck = 1; printf("playtest: STUCK in buffering\n"); }
+        playback_pause(pb);
+    }
+    printf("playtest: %s\n", stuck ? "FAILED" : "ok");
+    gfx_target_release(&canvas);
+    playback_destroy(pb);
+    composer_destroy(comp);
+    return stuck;
 }
 
 int diag_bench(UwProject *proj, int frames) {

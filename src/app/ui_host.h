@@ -16,8 +16,14 @@ typedef struct UiHostCallbacks {
 bool ui_host_init(const char *assets_dir);
 void ui_host_shutdown(void);
 int  ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int min_h);
+/* Same with a start size in dp (centred on the primary display); 0 = the default 80 % of the work area. */
+int  ui_host_run_sized(const char *title, const UiHostCallbacks *cb, int min_w, int min_h, int w_dp, int h_dp);
 int  ui_host_shot(const UiHostCallbacks *cb, int w, int h, f32 scale, const char *out_png);
 UwWindow *ui_host_window(void);
+/* The next frame the window draws, as RGBA (our own window only, nothing else on the screen). Main thread.
+   request: false when there is no window (command line). take: true once, the caller frees the pixels. */
+bool ui_host_capture_request(void);
+bool ui_host_capture_take(u8 **rgba, int *w, int *h);
 
 /* Frame statistics (debug overlay / get_debug_stats). Averages cover the last second. */
 #define UI_HOST_HIST 240

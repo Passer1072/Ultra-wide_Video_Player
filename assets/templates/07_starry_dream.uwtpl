@@ -203,6 +203,126 @@
      "role": "title"
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "starfield",
+    "fx": [
+     0.3,
+     0.7,
+     0.5,
+     0.8,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#A5F3FC",
+     "#C4B5FD",
+     "#FFFFFF",
+     "#01020A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "仰望星空",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 2.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "仰望星空",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 14,
+      "shadow_color": "#1E3A8A99",
+      "shadow_dx": 0,
+      "shadow_dy": 4,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BFDBFE"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "starfield",
+    "fx": [
+     0.3,
+     0.7,
+     0.5,
+     0.8,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#A5F3FC",
+     "#C4B5FD",
+     "#FFFFFF",
+     "#01020A"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "逐梦苍穹",
+     "x": 420,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 2.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "逐梦苍穹",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 14,
+      "shadow_color": "#1E3A8A99",
+      "shadow_dx": 0,
+      "shadow_dy": 4,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#BFDBFE"
+     },
+     "role": "title"
+    }
+   ]
   }
  }
 }

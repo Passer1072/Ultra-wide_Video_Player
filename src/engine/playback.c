@@ -32,6 +32,7 @@ typedef struct Inst {
     f64  abs_start;
     f64  dur;
     bool loop_mode;
+    bool hold;           /* a lap of a held clip: no transitions */
 } Inst;
 
 typedef struct AuxPlayer { UwId asset; MediaSource *src; bool used; i64 shown_total; } AuxPlayer;
@@ -65,6 +66,17 @@ struct Playback {
     bool muted;
     f64  render_t, render_qpc;
     bool render_valid;
+    f64  wait_since;     /* when the current "buffering" began (0 = not waiting) */
+    /* hold (interactive scripts): one clip repeats on its own, lap after lap, until released. Each lap is an
+       ordinary clip instance (the next one is pre-loaded), so the repeat is as seamless as a playlist cut. */
+    int  hold;           /* clip index, -1 = none */
+    f64  cut_at;         /* jump target (t_abs): the clip there starts with a cut, the one before is not shown; < 0 = none */
+    f64  hold_base;      /* t_abs where lap 0 starts */
+    i64  hold_iter;      /* iteration number of lap 0 (keeps the instance that was already playing) */
+    /* one-shot sounds (interactive scripts) */
+    MediaSource *fx[8];
+    f64  fx_start[8];
+    f32  fx_vol[8];
     f64  sys_qpc;
     int  next_slot;
     bool manual;
@@ -92,6 +104,7 @@ static void rebuild_timing(Playback *pb) {
     pb->loop = p->loop;
     /* one looping clip plays seamlessly on its own - unless other tracks set the timeline length */
     pb->single_loop = n == 1 && p->loop && uw_vec_len(p->tclips) == 0;
+    if (pb->hold >= (int)n) pb->hold = -1;
 }
 
 static void clip_transitions(Playback *pb, int i, UwTransition *in_k, f64 *in_d, UwTransition *out_k, f64 *out_d) {
@@ -179,8 +192,14 @@ static void audio_render(void *user, f32 *out, int frames) {
             f32 g0 = track_gain(pb, tp, s0), g1 = track_gain(pb, tp, s1);
             media_audio_mix(tp->src, s0, out, frames, g0, g1);
         }
+        for (int i = 0; i < 8 && !pb->muted; i++) {
+            if (!pb->fx[i]) continue;
+            f64 s0 = T0 - pb->fx_start[i];
+            f32 g = (f32)UW_CLAMP((f64)pb->fx_vol[i] * pb->volume * pb->proj->master_volume, 0.0, 4.0);
+            if (s0 > -0.001) media_audio_mix(pb->fx[i], UW_MAX(s0, 0.0), out, frames, g, g);
+        }
         pb->t_abs = T0 + dt;
-        if (!pb->loop && pb->t_abs >= pb->total) {
+        if (!pb->loop && pb->hold < 0 && pb->t_abs >= pb->total) {
             pb->t_abs = pb->total;
             pb->playing = false;
             pb->ended = true;
@@ -195,6 +214,17 @@ static int required_instances(Playback *pb, f64 lo, f64 hi, Inst *out, int max) 
     UwProject *p = pb->proj;
     int n = (int)uw_vec_len(p->clips);
     if (n == 0) return 0;
+    if (pb->hold >= 0 && pb->hold < n) {
+        f64 D = pb->durs[pb->hold];
+        if (D <= 0.02) return 0;
+        i64 k0 = (i64)floor((UW_MAX(lo, pb->hold_base) - pb->hold_base) / D);
+        int k = 0;
+        for (i64 j = k0; j <= k0 + 1 && k < max; j++) {
+            f64 s = pb->hold_base + (f64)j * D;
+            if (s + D > lo && s < hi) { out[k] = (Inst){ pb->hold, pb->hold_iter + j, s, D, false, true }; k++; }
+        }
+        return k;
+    }
     if (pb->single_loop) {
         out[0].clip_index = 0;
         out[0].iteration = 0;
@@ -210,6 +240,7 @@ static int required_instances(Playback *pb, f64 lo, f64 hi, Inst *out, int max) 
         for (int i = 0; i < n && k < max; i++) {
             f64 s = (f64)it * pb->total + pb->starts[i];
             f64 e = s + pb->durs[i];
+            if (pb->cut_at >= 0 && s < pb->cut_at - 1e-6 && e > pb->cut_at + 1e-6) continue;   /* faded out across a jump: not shown */
             bool last = !pb->loop && i == n - 1;
             if ((e > lo || (last && lo >= s)) && s < hi) {
                 out[k].clip_index = i;
@@ -257,6 +288,8 @@ static void player_open(Playback *pb, ClipPlayer *pl, const Inst *in, f64 t_abs)
     pl->muted = c->muted;
     pl->slot = pb->next_slot++ & 1;
     clip_transitions(pb, in->clip_index, &pl->in_kind, &pl->in_dur, &pl->out_kind, &pl->out_dur);
+    if (in->hold) { pl->in_kind = pl->out_kind = UW_TR_CUT; pl->in_dur = pl->out_dur = 0; }
+    if (pb->cut_at >= 0 && fabs(in->abs_start - pb->cut_at) < 1e-6) { pl->in_kind = UW_TR_CUT; pl->in_dur = 0; }
     if (!a) return;
     MediaOpenParams mp = { 0 };
     UwMediaIo io;
@@ -309,6 +342,7 @@ typedef struct TInst { int tclip; i64 iteration; f64 abs_start, dur; } TInst;
 static int required_tracks(Playback *pb, f64 lo, f64 hi, TInst *out, int max) {
     UwProject *p = pb->proj;
     int k = 0;
+    if (pb->hold >= 0) return 0;     /* holding one clip: the extra tracks wait (documented) */
     i64 it0 = pb->loop && pb->total > 0 ? (i64)floor(UW_MAX(lo, 0.0) / pb->total) : 0;
     i64 it1 = pb->loop ? it0 + 1 : 0;
     for (i64 it = it0; it <= it1; it++)
@@ -415,12 +449,14 @@ static void sync_aux(Playback *pb) {
     UwProject *p = pb->proj;
     UwId need[8];
     int nn = 0;
-    for (int w = 0; w < UW_REGION_COUNT; w++) {
+    /* the wall videos of every scene: a scene must be ready the moment its clip starts */
+    for (int sw = 0; sw < UW_MAX(project_scene_count(p), 1) * UW_REGION_COUNT; sw++) {
+        const UwWall *wall = &project_scene_walls(p, sw / UW_REGION_COUNT)[sw % UW_REGION_COUNT];
         const char *ids[64];
         int k = 0;
-        if (p->walls[w].bg.type == UW_BG_VIDEO && p->walls[w].bg.asset[0]) ids[k++] = p->walls[w].bg.asset;
-        for (size_t i = 0; i < uw_vec_len(p->walls[w].layers) && k < 64; i++)
-            if (p->walls[w].layers[i].type == UW_LAYER_VIDEO && p->walls[w].layers[i].visible && p->walls[w].layers[i].asset[0]) ids[k++] = p->walls[w].layers[i].asset;
+        if (wall->bg.type == UW_BG_VIDEO && wall->bg.asset[0]) ids[k++] = wall->bg.asset;
+        for (size_t i = 0; i < uw_vec_len(wall->layers) && k < 64; i++)
+            if (wall->layers[i].type == UW_LAYER_VIDEO && wall->layers[i].visible && wall->layers[i].asset[0]) ids[k++] = wall->layers[i].asset;
         for (int i = 0; i < k && nn < 8; i++) {
             const UwAsset *a = project_find_asset(p, ids[i]);
             if (!a || a->type != UW_ASSET_VIDEO) continue;
@@ -503,6 +539,8 @@ Playback *playback_create(UwProject *proj, bool use_audio, const char *audio_dev
     Playback *pb = UW_NEW(Playback);
     pb->proj = proj;
     pb->volume = 1.0f;
+    pb->hold = -1;
+    pb->cut_at = -1;
     rebuild_timing(pb);
     pb->sys_qpc = uw_time_now();
     if (use_audio && audio_out_start(audio_render, pb, audio_device)) {
@@ -522,12 +560,17 @@ void playback_destroy(Playback *pb) {
     close_all(pb);
     for (int i = 0; i < 8; i++) if (pb->aux[i].used) media_close_async(pb->aux[i].src);
     if (pb->bgm) media_close_async(pb->bgm);
+    for (int i = 0; i < 8; i++) if (pb->fx[i]) media_close_async(pb->fx[i]);
     uw_vec_free(pb->starts);
     uw_vec_free(pb->durs);
     uw_free(pb);
 }
 
 static f64 to_timeline(Playback *pb, f64 t_abs) {
+    if (pb->hold >= 0 && pb->hold < (int)uw_vec_len(pb->durs)) {
+        f64 D = pb->durs[pb->hold];
+        return pb->starts[pb->hold] + (D > 0 ? fmod(UW_MAX(t_abs - pb->hold_base, 0.0), D) : 0);
+    }
     if (pb->single_loop) {
         f64 len = pb->durs[0];
         return len > 0 ? fmod(UW_MAX(t_abs, 0.0), len) : 0;
@@ -569,7 +612,7 @@ void playback_set_project(Playback *pb, UwProject *proj, bool media_changed) {
 
 void playback_play(Playback *pb) {
     uw_mutex_lock(&pb->lock);
-    if (pb->ended || (!pb->loop && pb->t_abs >= pb->total - 1e-3)) {
+    if (pb->ended || (!pb->loop && pb->hold < 0 && pb->t_abs >= pb->total - 1e-3)) {
         uw_mutex_unlock(&pb->lock);
         playback_seek(pb, 0);
         uw_mutex_lock(&pb->lock);
@@ -610,6 +653,8 @@ void playback_toggle(Playback *pb) {
 void playback_seek(Playback *pb, f64 t) {
     if (t < 0) t = 0;
     f64 newabs;
+    pb->hold = -1;                 /* navigating ends a hold */
+    pb->cut_at = -1;
     uw_mutex_lock(&pb->lock);
     if (pb->single_loop) {
         f64 len = pb->durs[0];
@@ -652,6 +697,16 @@ void playback_seek(Playback *pb, f64 t) {
     if (pb->bgm) media_seek(pb->bgm, newabs, true);
 }
 
+void playback_jump(Playback *pb, int clip) {
+    int n = (int)uw_vec_len(pb->proj->clips);
+    if (clip < 0 || clip >= n) return;
+    playback_seek(pb, project_clip_start(pb->proj, clip));
+    /* the clip starts clean: no cross-fade from the one before it */
+    for (int i = 0; i < MAX_PLAYERS; i++) if (pb->players[i].used) player_close(&pb->players[i]);
+    pb->cut_at = pb->t_abs;
+    sync_players(pb, pb->t_abs - 0.05, pb->t_abs + PRELOAD_AHEAD, pb->t_abs);
+}
+
 void playback_step_clip(Playback *pb, int delta) {
     int n = (int)uw_vec_len(pb->proj->clips);
     if (n == 0) return;
@@ -659,7 +714,7 @@ void playback_step_clip(Playback *pb, int delta) {
     playback_status(pb, &st);
     int i = st.clip_index < 0 ? 0 : st.clip_index;
     i = ((i + delta) % n + n) % n;
-    playback_seek(pb, project_clip_start(pb->proj, i));
+    playback_jump(pb, i);
 }
 
 void playback_set_manual(Playback *pb, bool manual) {
@@ -726,8 +781,118 @@ void playback_manual_mix(Playback *pb, f64 t, f32 *out, int frames) {
     audio_render(pb, out, frames);
 }
 
+void playback_set_hold(Playback *pb, int clip) {
+    int n = (int)uw_vec_len(pb->proj->clips);
+    if (clip >= n) clip = -1;
+    if (clip == pb->hold) return;
+    if (clip < 0) {
+        /* release: carry on in the playlist from where the held clip is now */
+        f64 tl = to_timeline(pb, pb->render_t);
+        pb->hold = -1;
+        playback_seek(pb, tl);
+        return;
+    }
+    /* the clip is playing right now: its instance becomes lap 0, so nothing has to reopen */
+    ClipPlayer *cur = NULL;
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        f64 s;
+        if (pb->players[i].clip_index == clip && player_covers(pb, &pb->players[i], pb->render_t, &s)) { cur = &pb->players[i]; break; }
+    }
+    uw_mutex_lock(&pb->lock);
+    static i64 hold_serial = 1;
+    if (cur) {
+        pb->hold_base = cur->abs_start;
+        pb->hold_iter = cur->iteration;
+        cur->in_kind = cur->out_kind = UW_TR_CUT;
+        cur->in_dur = cur->out_dur = 0;
+    } else {
+        /* another clip: start it from its beginning now */
+        pb->hold_base = pb->t_abs;
+        pb->hold_iter = (hold_serial++) << 32;
+        pb->waiting = pb->playing;
+        pb->t_ref_qpc = uw_time_now();
+    }
+    pb->hold = clip;
+    pb->ended = false;
+    uw_mutex_unlock(&pb->lock);
+    if (!cur) {
+        pb->render_t = pb->t_abs;
+        pb->render_valid = false;
+    }
+    sync_players(pb, pb->t_abs - 0.05, pb->t_abs + PRELOAD_AHEAD, pb->t_abs);
+    sync_tracks(pb, pb->t_abs - 0.05, pb->t_abs + PRELOAD_AHEAD, pb->t_abs);
+}
+
+int playback_hold(Playback *pb) { return pb->hold; }
+UwProject *playback_project(Playback *pb) { return pb->proj; }
+
+bool playback_play_sound(Playback *pb, const UwAsset *a, f32 volume) {
+    if (!a || !(pb->audio_clock || pb->decode_audio)) return false;
+    UwMediaIo io;
+    const char *path = NULL;
+    if (!asset_media_io(a, &io, &path)) return false;
+    MediaOpenParams mp = { 0 };
+    mp.path = path;
+    mp.io = path ? NULL : &io;
+    mp.want_audio = true;
+    MediaSource *src = media_open(&mp);
+    if (!src) return false;
+    uw_mutex_lock(&pb->lock);
+    int slot = -1;
+    f64 oldest = 1e300;
+    for (int i = 0; i < 8; i++) {
+        if (!pb->fx[i]) { slot = i; break; }
+        if (pb->fx_start[i] < oldest) { oldest = pb->fx_start[i]; slot = i; }
+    }
+    MediaSource *old = pb->fx[slot];
+    pb->fx[slot] = src;
+    pb->fx_start[slot] = pb->t_abs + 0.03;      /* a moment to decode the first samples */
+    pb->fx_vol[slot] = UW_CLAMP(volume, 0.0f, 2.0f);
+    uw_mutex_unlock(&pb->lock);
+    if (old) media_close_async(old);
+    return true;
+}
+
+static void reap_sounds(Playback *pb) {
+    for (int i = 0; i < 8; i++) {
+        if (!pb->fx[i]) continue;
+        f64 s = pb->t_abs - pb->fx_start[i];
+        if (s > 0.2 && media_finished(pb->fx[i], s)) {
+            uw_mutex_lock(&pb->lock);
+            MediaSource *m = pb->fx[i];
+            pb->fx[i] = NULL;
+            uw_mutex_unlock(&pb->lock);
+            media_close_async(m);
+        }
+    }
+}
+
 void playback_set_volume(Playback *pb, f32 v) { pb->volume = UW_CLAMP(v, 0.0f, 2.0f); }
 void playback_set_muted(Playback *pb, bool m) { pb->muted = m; }
+
+static bool player_covers(Playback *pb, const struct ClipPlayer *pl, f64 t_abs, f64 *s_out);
+
+/* every source needed right now is open and has a picture (sound may still be missing) */
+static bool pictures_ready(Playback *pb) {
+    bool op, v, a;
+    for (int i = 0; i < 8; i++)
+        if (pb->aux[i].used && pb->aux[i].src) { media_ready_detail(pb->aux[i].src, &op, &v, &a); if (!op || !v) return false; }
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        ClipPlayer *pl = &pb->players[i];
+        f64 s;
+        if (!player_covers(pb, pl, pb->t_abs, &s) || !pl->src) continue;
+        media_ready_detail(pl->src, &op, &v, &a);
+        if (!op || !v) return false;
+    }
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        f64 s;
+        if (!tp->src || !track_covers(tp, pb->t_abs, &s)) continue;
+        media_ready_detail(tp->src, &op, &v, &a);
+        if (!op || !v) return false;
+    }
+    return true;
+}
 
 f64 playback_update(Playback *pb) {
     if (pb->manual) return to_timeline(pb, pb->render_t);
@@ -736,7 +901,7 @@ f64 playback_update(Playback *pb) {
     bool running = pb->playing && !pb->waiting;
     if (!pb->audio_clock && running) {
         pb->t_abs += now - pb->sys_qpc;
-        if (!pb->loop && pb->t_abs >= pb->total) { pb->t_abs = pb->total; pb->playing = false; pb->ended = true; }
+        if (!pb->loop && pb->hold < 0 && pb->t_abs >= pb->total) { pb->t_abs = pb->total; pb->playing = false; pb->ended = true; }
     }
     pb->sys_qpc = now;
     f64 T = pb->t_abs, tref = pb->t_ref_qpc;
@@ -760,14 +925,32 @@ f64 playback_update(Playback *pb) {
 
     sync_players(pb, UW_MIN(pb->render_t, T) - 0.05, UW_MAX(pb->render_t, T) + PRELOAD_AHEAD, T);
     sync_tracks(pb, UW_MIN(pb->render_t, T) - 0.05, UW_MAX(pb->render_t, T) + PRELOAD_AHEAD, T);
+    reap_sounds(pb);
+    if (pb->cut_at >= 0 && pb->render_t > pb->cut_at + PRELOAD_AHEAD + 1.0) pb->cut_at = -1;
 
-    if (pb->playing && pb->waiting && playback_all_ready(pb)) {
-        uw_mutex_lock(&pb->lock);
-        pb->waiting = false;
-        pb->t_ref_qpc = uw_time_now();
-        uw_mutex_unlock(&pb->lock);
-        pb->render_valid = false;
-    }
+    if (pb->playing && pb->waiting) {
+        bool ready = playback_all_ready(pb);
+        if (!ready) {
+            /* never wait forever: with every picture there, missing sound may hold playback back for a moment only;
+               a source that is still opening (slow disk) gets a little longer. It joins in when its data arrives. */
+            if (pb->wait_since <= 0) pb->wait_since = now;
+            f64 waited = now - pb->wait_since;
+            if (waited > (pictures_ready(pb) ? 1.0 : 4.0)) {
+                char why[300];
+                playback_debug_blockers(pb, why, sizeof why);
+                UW_LOGW("playback: started without waiting any longer (%.1f s) for: %s", waited, why);
+                ready = true;
+            }
+        }
+        if (ready) {
+            uw_mutex_lock(&pb->lock);
+            pb->waiting = false;
+            pb->t_ref_qpc = uw_time_now();
+            uw_mutex_unlock(&pb->lock);
+            pb->render_valid = false;
+            pb->wait_since = 0;
+        }
+    } else pb->wait_since = 0;
     return to_timeline(pb, pb->render_t);
 }
 
@@ -796,12 +979,42 @@ bool playback_all_ready(Playback *pb) {
     return true;
 }
 
+/* What playback is waiting for, as text ("clip 1: no picture; track A2: no sound"). Returns the number of blockers. */
+int playback_debug_blockers(Playback *pb, char *out, size_t n) {
+    int count = 0;
+    size_t len = 0;
+    if (n) out[0] = 0;
+#define BLOCKER(role, idx, src) do { \
+        bool op_, v_, a_; \
+        media_ready_detail(src, &op_, &v_, &a_); \
+        if (!(op_ && v_ && a_)) { \
+            count++; \
+            if (len < n) len += (size_t)snprintf(out + len, n - len, "%s%s %d: %s", len ? "; " : "", role, idx, \
+                                                !op_ ? "still opening" : (!v_ && !a_) ? "no picture, no sound" : !v_ ? "no picture" : "no sound"); \
+        } } while (0)
+    for (int i = 0; i < 8; i++) if (pb->aux[i].used && pb->aux[i].src) BLOCKER("wall video", i, pb->aux[i].src);
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        ClipPlayer *pl = &pb->players[i];
+        f64 s;
+        if (player_covers(pb, pl, pb->t_abs, &s) && pl->src) BLOCKER("clip", pl->clip_index + 1, pl->src);
+    }
+    for (int i = 0; i < MAX_TRACK_PLAYERS; i++) {
+        TrackPlayer *tp = &pb->tracks[i];
+        f64 s;
+        if (tp->src && track_covers(tp, pb->t_abs, &s)) BLOCKER(tp->video ? "overlay clip" : "audio clip", i, tp->src);
+    }
+#undef BLOCKER
+    return count;
+}
+
 void playback_compose_input(Playback *pb, ComposeFrame *out) {
     memset(out, 0, sizeof *out);
     out->proj = pb->proj;
     out->t = to_timeline(pb, pb->render_t);
     out->t_free = UW_MAX(pb->render_t, 0.0);
-    {
+    if (pb->hold >= 0 && pb->hold < (int)uw_vec_len(pb->durs) && pb->durs[pb->hold] > 0) {
+        out->iteration = 1 + (i64)floor(UW_MAX(pb->render_t - pb->hold_base, 0.0) / pb->durs[pb->hold]);
+    } else {
         f64 period = pb->single_loop ? (uw_vec_len(pb->durs) ? pb->durs[0] : 0) : pb->total;
         out->iteration = (pb->loop && period > 0) ? (i64)floor(UW_MAX(pb->render_t, 0.0) / period) : 0;
     }
@@ -835,6 +1048,8 @@ void playback_compose_input(Playback *pb, ComposeFrame *out) {
         f32 op = 1.0f;
         if (pl->in_kind == UW_TR_CROSSFADE && pl->in_dur > 0 && local < pl->in_dur && k > 0) op = (f32)(UW_MAX(local, 0.0) / pl->in_dur);
         cc->opacity = op;
+        cc->local = (f32)UW_MAX(local, 0.0);
+        cc->crossfade = op < 1.0f;
         if (pl->in_kind == UW_TR_FADE_BLACK && pl->in_dur > 0 && local < pl->in_dur * 0.5)
             black = UW_MAX(black, (f32)(1.0 - UW_MAX(local, 0.0) / (pl->in_dur * 0.5)));
         f64 rem = pl->dur - local;
@@ -929,6 +1144,10 @@ void playback_status(Playback *pb, PlaybackStatus *st) {
     st->audio_clock = pb->audio_clock;
     st->volume = pb->volume;
     st->muted = pb->muted;
+    st->ended = pb->ended;
+    st->hold = pb->hold;
+    if (pb->hold >= 0 && pb->hold < (int)uw_vec_len(pb->durs) && pb->durs[pb->hold] > 0)
+        st->iteration = (i64)floor(UW_MAX(pb->render_t - pb->hold_base, 0.0) / pb->durs[pb->hold]);
     st->clip_index = -1;
     int n = (int)uw_vec_len(pb->proj->clips);
     for (int i = n - 1; i >= 0; i--) {

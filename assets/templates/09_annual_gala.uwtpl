@@ -242,6 +242,122 @@
      }
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "confetti",
+    "fx": [
+     0.45,
+     0.6,
+     0.5,
+     0.8,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#F472B6",
+     "#60A5FA",
+     "#FBBF24",
+     "#08040F"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "荣耀时刻",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "荣耀时刻",
+      "font": "Noto Sans SC",
+      "size": 108,
+      "weight": 900,
+      "color": "#F3E8FF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 30,
+      "shadow_color": "#A855F7E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "confetti",
+    "fx": [
+     0.45,
+     0.6,
+     0.5,
+     0.8,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#F472B6",
+     "#60A5FA",
+     "#FBBF24",
+     "#08040F"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "CHEERS",
+     "x": 420,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "CHEERS",
+      "font": "Bebas Neue",
+      "size": 110,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 18,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 20,
+      "shadow_color": "#E879F9CC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
   }
  }
 }

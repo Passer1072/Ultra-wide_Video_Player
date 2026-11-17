@@ -191,6 +191,111 @@
      }
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F2EEE4",
+    "c2": "#E7E0D0",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "山高水长",
+     "x": 540,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "山高水长",
+      "font": "Ma Shan Zheng",
+      "size": 120,
+      "weight": 400,
+      "color": "#1A1A1A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F2EEE4",
+    "c2": "#E7E0D0",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "厚德载物",
+     "x": 420,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "厚德载物",
+      "font": "Ma Shan Zheng",
+      "size": 120,
+      "weight": 400,
+      "color": "#1A1A1A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "image",
+     "name": "印章",
+     "asset": "lib:decor/dec_seal_red.png",
+     "x": 420,
+     "y": 900,
+     "w": 110,
+     "h": 110,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 2.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    }
+   ]
   }
  }
 }

@@ -14,8 +14,8 @@
 /* ---- names ---------------------------------------------------------------------------------------------------- */
 static const char *const k_set_tabs[SET_TAB_COUNT] = { "venue", "output", "kiosk", "schedule", "remote", "ai", "about" };
 static const char *const k_set_tab_cn[SET_TAB_COUNT] = { "场地配置", "播放输出", "展厅模式", "定时计划", "局域网遥控", "AI 助手", "关于" };
-static const char *const k_left_tabs[4] = { "assets", "playlist", "layers", "presets" };
-static const char *const k_left_tab_cn[4] = { "素材", "播放列表", "图层", "预设" };
+static const char *const k_left_tabs[6] = { "assets", "playlist", "layers", "presets", "interactive", "plugins" };
+static const char *const k_left_tab_cn[6] = { "素材", "播放列表", "图层", "预设", "互动", "插件" };
 static const char *const k_cats[LIB_CAT_COUNT] = { "templates", "backgrounds", "effects", "motions", "textstyles", "decor" };
 static const char *const k_cat_cn[LIB_CAT_COUNT] = { "模板", "背景", "特效", "动效", "艺术字", "装饰" };
 static const char *const k_focus[3] = { "left", "center", "right" };
@@ -95,7 +95,7 @@ const char *ui_nav_describe(const char *url) {
     if (!strcmp(p, "save-template")) return "保存为模板";
     if (!strncmp(p, "presets/", 8) && (k = find_name(p + 8, k_cats, LIB_CAT_COUNT)) >= 0) return ui_fmt("预设库 › %s", k_cat_cn[k]);
     if (!strcmp(p, "presets")) return "打开预设库";
-    if (!strncmp(p, "panel/", 6) && (k = find_name(p + 6, k_left_tabs, 4)) >= 0) return ui_fmt("左侧面板 › %s", k_left_tab_cn[k]);
+    if (!strncmp(p, "panel/", 6) && (k = find_name(p + 6, k_left_tabs, 6)) >= 0) return ui_fmt("左侧面板 › %s", k_left_tab_cn[k]);
     if (!strncmp(p, "select/wall/", 12)) { int w = wall_from_name(p + 12); return w >= 0 ? ui_fmt("选中%s", project_wall_name((UwWallId)w)) : "选中区域"; }
     if (!strncmp(p, "select/layer/", 13)) {
         UwLayer *l = E ? project_find_layer(E->proj, p + 13, NULL, NULL) : NULL;
@@ -156,7 +156,7 @@ bool ui_nav_open(const char *url, char *err, size_t errn) {
             ui_highlight(ui_idi("lib-cat", k), 2.5);
         } else ui_highlight(ui_id("left"), 2.5);
     } else if (!strcmp(a, "panel")) {
-        if ((k = find_name(b, k_left_tabs, 4)) < 0) return fail(err, errn, "面板需要 assets / playlist / layers / presets");
+        if ((k = find_name(b, k_left_tabs, 6)) < 0) return fail(err, errn, "面板需要 assets / playlist / layers / presets / interactive / plugins");
         E->left_tab = k;
         ui_highlight(ui_id("left"), 2.5);
     } else if (!strcmp(a, "select")) {
@@ -245,7 +245,7 @@ static const char *dialog_cn(const char *d) {
 }
 
 static const char *layer_type_cn(const UwLayer *l) {
-    static const char *tn[] = { "图片", "文字", "视频", "动效", "形状" };
+    static const char *tn[] = { "图片", "文字", "视频", "动效", "形状", "互动组件" };
     return (unsigned)l->type < UW_ARRAY_COUNT(tn) ? tn[l->type] : "图层";
 }
 
@@ -266,6 +266,12 @@ static void selection_text(char *out, size_t n) {
     } else if (c) {
         const UwAsset *ca = project_find_asset(E->proj, c->asset);
         snprintf(out, n, "播放列表第 %d 段 (id %s, %s)", ci + 1, c->id, ca && ca->name ? ca->name : "?");
+    } else if (E->sel == SEL_FILL) {
+        int fi = -1;
+        UwClip *fc = project_find_clip(E->proj, E->sel_id, &fi);
+        const UwAsset *fa = fc ? project_find_asset(E->proj, fc->asset) : NULL;
+        snprintf(out, n, "中墙的模糊扩展区域（视频画面两边的填充），属于播放列表第 %d 段 (id %s, %s)；它的样式是这段的 fill，和两侧区域的分界用插件 border_blend 融合",
+                 fi + 1, E->sel_id, fa && fa->name ? fa->name : "?");
     } else if (a) {
         snprintf(out, n, "素材「%s」(id %s)", a->name ? a->name : "", a->id);
     } else if (E->sel == SEL_WALL) {
@@ -285,7 +291,7 @@ char *ui_nav_context_line(void) {
     for (int i = 0, o = 0; i < nsec && o < 230; i++)
         if (secs[i].open) o += snprintf(open_secs + o, sizeof open_secs - o, "%s%s", o ? "、" : "", secs[i].title);
     const char *left = E->left_tab == 3 ? ui_fmt("预设 › %s", k_cat_cn[UW_CLAMP(library_panel_category(), 0, LIB_CAT_COUNT - 1)])
-                                         : k_left_tab_cn[UW_CLAMP(E->left_tab, 0, 3)];
+                                         : k_left_tab_cn[UW_CLAMP(E->left_tab, 0, 5)];
     return uw_fmt("[用户当前界面] 左侧面板: %s · 聚焦视图: %s · 打开的对话框: %s · 选中: %s · 属性面板展开的分组: %s · AI 面板: %s · 主题: %s",
                   left, project_wall_name((UwWallId)UW_CLAMP(E->focus_wall, 0, 2)), dialog_cn(open_dialog()), sel, open_secs[0] ? open_secs : "无",
                   E->ai_open ? "打开" : "关闭", g_theme.dark ? "深色" : "浅色");
@@ -305,7 +311,7 @@ void ui_nav_state_json(yyjson_mut_doc *d, yyjson_mut_val *o) {
     yyjson_mut_obj_add_val(d, o, "window", win);
     /* left panel + canvas */
     yyjson_mut_val *sc = yyjson_mut_obj(d);
-    yyjson_mut_obj_add_str(d, sc, "left_panel_tab", k_left_tabs[UW_CLAMP(E->left_tab, 0, 3)]);
+    yyjson_mut_obj_add_str(d, sc, "left_panel_tab", k_left_tabs[UW_CLAMP(E->left_tab, 0, 5)]);
     if (E->left_tab == 3) {
         yyjson_mut_obj_add_str(d, sc, "preset_category", k_cats[UW_CLAMP(library_panel_category(), 0, LIB_CAT_COUNT - 1)]);
         int t = library_ui_target();

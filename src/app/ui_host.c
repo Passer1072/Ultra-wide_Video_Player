@@ -97,6 +97,26 @@ static UwHit hit_test(void *user, f32 x, f32 y) {
     return ui_titlebar_hit(x, y);
 }
 
+static bool g_cap_req;
+static u8  *g_cap_px;
+static int  g_cap_w, g_cap_h;
+
+bool ui_host_capture_request(void) {
+    if (!g_win) return false;
+    g_cap_req = true;
+    ui_request_redraw();
+    return true;
+}
+
+bool ui_host_capture_take(u8 **rgba, int *w, int *h) {
+    if (!g_cap_px) { if (g_cap_req) ui_request_redraw(); return false; }
+    *rgba = g_cap_px;
+    *w = g_cap_w;
+    *h = g_cap_h;
+    g_cap_px = NULL;
+    return true;
+}
+
 static void render_frame(void) {
     if (g_in_frame || !g_win) return;
     g_in_frame = true;
@@ -111,9 +131,29 @@ static void render_frame(void) {
         ui_begin(g_win, w, h, uw_window_dpi_scale(g_win), now);
         g_cb->build(g_cb->user, g_win, w, h);
         f64 t2 = uw_time_now();
-        gfx_bind_target(g_sc.rtv, w, h);
-        gfx_clear(g_sc.rtv, g_theme.bg);
-        ui_end_and_render(g_sc.rtv);
+        GfxTarget cap = { 0 };
+        if (g_cap_req && gfx_target_create(&cap, w, h, DXGI_FORMAT_B8G8R8A8_UNORM, false)) {
+            /* a capture was asked for: this frame is drawn into a texture, read back, then copied to the window */
+            g_cap_req = false;
+            gfx_bind_target(cap.rtv, w, h);
+            gfx_clear(cap.rtv, g_theme.bg);
+            ui_end_and_render(cap.rtv);
+            uw_free(g_cap_px);
+            g_cap_px = (u8 *)uw_alloc((size_t)w * h * 4);
+            if (gfx_readback_rgba8(&cap, g_cap_px)) { g_cap_w = w; g_cap_h = h; }
+            else { uw_free(g_cap_px); g_cap_px = NULL; }
+            ID3D11Texture2D *bb = NULL;
+            if (SUCCEEDED(IDXGISwapChain1_GetBuffer(g_sc.sc, 0, &IID_ID3D11Texture2D, (void **)&bb)) && bb) {
+                ID3D11DeviceContext_CopyResource(g_gfx->ctx, (ID3D11Resource *)bb, (ID3D11Resource *)cap.tex);
+                ID3D11Texture2D_Release(bb);
+            }
+            gfx_target_release(&cap);
+        } else {
+            g_cap_req = false;
+            gfx_bind_target(g_sc.rtv, w, h);
+            gfx_clear(g_sc.rtv, g_theme.bg);
+            ui_end_and_render(g_sc.rtv);
+        }
         f64 t3 = uw_time_now();
         gfx_swapchain_present(&g_sc, true);
         f64 t4 = uw_time_now();
@@ -126,6 +166,10 @@ static void render_frame(void) {
 static void redraw_cb(void *u) { UW_UNUSED(u); render_frame(); }
 
 int ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int min_h) {
+    return ui_host_run_sized(title, cb, min_w, min_h, 0, 0);
+}
+
+int ui_host_run_sized(const char *title, const UiHostCallbacks *cb, int min_w, int min_h, int w_dp, int h_dp) {
     g_cb = cb;
     UwWindowDesc d;
     memset(&d, 0, sizeof d);
@@ -136,6 +180,18 @@ int ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int min
     d.min_w = min_w;
     d.min_h = min_h;
     d.start_maximized = false;
+    if (w_dp > 0 && h_dp > 0) {
+        UwMonitor mons[16];
+        int nm = uw_monitors(mons, 16), pm = 0;
+        for (int i = 0; i < nm; i++) if (mons[i].primary) pm = i;
+        if (nm > 0) {
+            f32 sc = mons[pm].dpi_scale > 0 ? mons[pm].dpi_scale : 1.0f;
+            d.w = UW_MIN((int)(w_dp * sc), mons[pm].ww);
+            d.h = UW_MIN((int)(h_dp * sc), mons[pm].wh);
+            d.x = mons[pm].wx + (mons[pm].ww - d.w) / 2;
+            d.y = mons[pm].wy + (mons[pm].wh - d.h) / 2;
+        }
+    }
     g_win = uw_window_create(&d);
     if (!g_win) return 2;
     int w, h;
@@ -173,6 +229,22 @@ int ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int min
         if (frames_forced > 0) frames_forced--;
         g_last_frame = uw_time_now();
         render_frame();
+        {   /* UW_TEST_CAPTURE=<file.png>: saves what ui_host_capture_* returns for the 40th frame and closes (test of the capture path) */
+            static int tc_frames;
+            const char *tc = getenv("UW_TEST_CAPTURE");
+            if (tc && *tc) {
+                ui_request_redraw();
+                if (++tc_frames == 40) ui_host_capture_request();
+                u8 *cpx;
+                int cw, chh;
+                if (tc_frames > 40 && ui_host_capture_take(&cpx, &cw, &chh)) {
+                    stbi_write_png(tc, cw, chh, 4, cpx, cw * 4);
+                    UW_LOGI("test capture %dx%d -> %s", cw, chh, tc);
+                    uw_free(cpx);
+                    running = false;
+                }
+            }
+        }
     }
     uw_window_set_redraw_cb(g_win, NULL, NULL);
     gfx_swapchain_release(&g_sc);
@@ -182,8 +254,12 @@ int ui_host_run(const char *title, const UiHostCallbacks *cb, int min_w, int min
 }
 
 /* one frame of the offscreen UI */
+static int shot_write(GfxTarget *t, int w, int h, const char *path);
+/* UW_SHOT_DUMP=<folder>: every rendered frame is saved as f0001.png ... (finding one-frame flicker);
+   UW_SHOT_DT=<seconds>: time step per frame (default 0.25 s, animations settle at once) */
 static void shot_frame(const UiHostCallbacks *cb, GfxTarget *t, int w, int h, f32 scale, f64 *now) {
-    *now += 0.25;
+    const char *dts = getenv("UW_SHOT_DT");
+    *now += dts && atof(dts) > 0 ? atof(dts) : 0.25;
     f64 t0 = uw_time_now();
     if (cb->before_ui) cb->before_ui(cb->user, *now);
     f64 t1 = uw_time_now();
@@ -194,6 +270,11 @@ static void shot_frame(const UiHostCallbacks *cb, GfxTarget *t, int w, int h, f3
     gfx_clear(t->rtv, g_theme.bg);
     ui_end_and_render(t->rtv);
     gfx_finish();
+    {
+        const char *dump = getenv("UW_SHOT_DUMP");
+        static int nframe;
+        if (dump && *dump) { char pth[600]; snprintf(pth, sizeof pth, "%s/f%04d.png", dump, ++nframe); shot_write(t, w, h, pth); }
+    }
     if (perf_on()) UW_LOGI("perf shot frame: before_ui %.2f ms · build %.2f ms · render+gpu %.2f ms", (t1 - t0) * 1000, (t2 - t1) * 1000, (uw_time_now() - t2) * 1000);
 }
 
@@ -210,7 +291,8 @@ static int shot_write(GfxTarget *t, int w, int h, const char *path) {
    no desktop mouse / keyboard involved):
      m x,y  pointer move     d / u  left down / up     D  left down as a double click     r  right click
      w n    wheel notches    W n    horizontal wheel   k vk  key press (decimal / 0x.. / a letter)
-     M bits modifier keys held from now on (1 shift, 2 ctrl, 4 alt)     f n  extra frames     s path  save a screenshot now */
+     M bits modifier keys held from now on (1 shift, 2 ctrl, 4 alt)     f n  extra frames     s path  save a screenshot now
+     t ms   let real time pass while rendering (playback tests) */
 static void shot_script(const UiHostCallbacks *cb, GfxTarget *t, int w, int h, f32 scale, f64 *now, const char *script) {
     size_t n = strlen(script);
     char *buf = (char *)uw_alloc(n + 1);
@@ -245,6 +327,11 @@ static void shot_script(const UiHostCallbacks *cb, GfxTarget *t, int w, int h, f
             break; }
         case 'M': ui_test_set_mods(atoi(arg)); event = false; break;
         case 'f': { int k = atoi(arg); for (int i = 0; i < (k > 0 ? k : 1); i++) shot_frame(cb, t, w, h, scale, now); event = false; break; }
+        case 't': {   /* t ms: let real time pass (decoders, playback), rendering a frame every 30 ms */
+            f64 end = uw_time_now() + atoi(arg) / 1000.0;
+            while (uw_time_now() < end) { shot_frame(cb, t, w, h, scale, now); uw_sleep_ms(30); }
+            event = false;
+            break; }
         case 's': shot_frame(cb, t, w, h, scale, now); shot_write(t, w, h, arg); event = false; break;
         default: UW_LOGW("UW_SHOT_EVENTS: unknown token '%s'", tok); event = false; break;
         }
@@ -259,6 +346,7 @@ static void shot_script(const UiHostCallbacks *cb, GfxTarget *t, int w, int h, f
 
 int ui_host_shot(const UiHostCallbacks *cb, int w, int h, f32 scale, const char *out_png) {
     g_cb = cb;
+    _putenv("UW_SHOT_MODE=1");      /* scripted clicks must never open a browser, Explorer or another program */
     GfxTarget t = { 0 };
     if (!gfx_target_create(&t, w, h, DXGI_FORMAT_B8G8R8A8_UNORM, false)) return 2;
     f64 now = uw_time_now();

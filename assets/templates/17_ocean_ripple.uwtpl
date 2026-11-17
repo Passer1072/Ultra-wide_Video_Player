@@ -216,10 +216,24 @@
     1080
    ],
    "bg": {
-    "type": "gradient",
-    "c1": "#0A3556",
-    "c2": "#0C4A6E",
-    "angle": 90
+    "type": "effect",
+    "effect": "ripple",
+    "fx": [
+     0.35,
+     0.5,
+     0.6,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#38BDF8",
+     "#7DD3FC",
+     "#E0F2FE",
+     "#06223A"
+    ]
    },
    "layers": [
     {
@@ -262,10 +276,24 @@
     1080
    ],
    "bg": {
-    "type": "gradient",
-    "c1": "#0A3556",
-    "c2": "#0C4A6E",
-    "angle": 90
+    "type": "effect",
+    "effect": "ripple",
+    "fx": [
+     0.35,
+     0.5,
+     0.6,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#38BDF8",
+     "#7DD3FC",
+     "#E0F2FE",
+     "#06223A"
+    ]
    },
    "layers": [
     {

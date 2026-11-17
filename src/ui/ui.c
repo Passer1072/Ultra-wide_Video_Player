@@ -393,6 +393,7 @@ bool ui_needs_redraw(void) { return G.redraw || (G.redraw_at > 0 && uw_time_now(
 void ui_request_redraw(void) { G.redraw = true; }
 void ui_request_redraw_at(f64 t) { if (G.redraw_at <= 0 || t < G.redraw_at) G.redraw_at = t; }
 bool ui_want_keyboard(void) { return G.focus != 0; }
+bool ui_has_focus(const char *id) { return G.focus != 0 && G.focus == ui_id(id).id; }
 bool ui_mouse_captured(void) { return G.active != 0; }
 void ui_set_active(u32 id) { G.active = id; }
 u32 ui_active_id(void) { return G.active; }
@@ -415,6 +416,19 @@ UiState ui_interact(Clay_ElementId id, bool enabled) {
     bool over = enabled && Clay_PointerOver(id);
     if (over) G.hot_next = id.id;
     s.hovered = enabled && G.hot == id.id && (!G.active || G.active == id.id);
+    /* a row stays "hovered" while the pointer is on one of its own buttons: otherwise controls that only show on
+       hover vanish the moment the pointer reaches them, come back, vanish ... (flicker, impossible to click) */
+    s.within = s.hovered;
+    if (!s.within && over && G.hot && s.rect.w > 0) {
+        Clay_ElementData hd = Clay_GetElementData((Clay_ElementId){ .id = G.hot });
+        Clay_BoundingBox hb = hd.boundingBox;
+        bool inside = hd.found && hb.x >= s.rect.x - 1 && hb.y >= s.rect.y - 1 && hb.x + hb.width <= s.rect.x + s.rect.w + 1 &&
+                      hb.y + hb.height <= s.rect.y + s.rect.h + 1;
+        /* not through an open menu that happens to lie over the row */
+        bool in_popup = G.popup[0] && uw_rect_contains(G.popup_rect_last, hb.x + hb.width * 0.5f, hb.y + hb.height * 0.5f) &&
+                        !uw_rect_contains(G.popup_rect_last, s.rect.x + 1, s.rect.y + 1);
+        s.within = inside && !in_popup && (!G.active || G.active == G.hot);
+    }
     if (s.hovered && G.m.pressed[0]) {
         G.active = id.id;
         s.pressed = true;
@@ -425,14 +439,16 @@ UiState ui_interact(Clay_ElementId id, bool enabled) {
         if (over) s.clicked = true;
     }
     if (s.hovered && G.m.pressed[1]) s.right_clicked = true;
-    s.hover_t = ui_anim(id.id, 0, (s.hovered || s.active) ? 1.0f : 0.0f, 22.0f);
+    s.hover_t = ui_anim(id.id, 0, (s.within || s.active) ? 1.0f : 0.0f, 22.0f);
     s.press_t = ui_anim(id.id, 1, s.active ? 1.0f : 0.0f, 30.0f);
     return s;
 }
 
-void ui_tooltip_for(Clay_ElementId id, const char *text) {
+void ui_tooltip_for_ex(Clay_ElementId id, const char *text, f32 delay) {
     if (!text || !text[0]) return;
     bool hovered = G.hot == id.id && !G.active && !G.m.down[0];
+    /* an open menu is not covered by the tooltip of whatever lies under the pointer outside it */
+    if (G.popup[0] && !uw_rect_contains(G.popup_rect_last, G.m.x, G.m.y)) hovered = false;
     if (!hovered) {
         if (G.tip_id == id.id) G.tip_id = 0;
         return;
@@ -440,15 +456,73 @@ void ui_tooltip_for(Clay_ElementId id, const char *text) {
     if (G.tip_id != id.id) {
         G.tip_id = id.id;
         G.tip_t0 = G.now;
-        G.redraw_at = G.now + 0.5;
-        return;
+        ui_request_redraw_at(G.now + delay);
+        if (delay > 0.001f) return;
     }
-    if (G.now - G.tip_t0 >= 0.5) {
+    if (G.now - G.tip_t0 >= delay) {
         G.tip_text = ui_str(text).chars;
         G.tip_anchor = ui_rect_of(id);
     } else {
-        G.redraw_at = G.tip_t0 + 0.5;
+        ui_request_redraw_at(G.tip_t0 + delay);
     }
+}
+void ui_tooltip_for(Clay_ElementId id, const char *text) { ui_tooltip_for_ex(id, text, 0.5f); }
+
+void ui_help(const char *id, const char *text) {
+    if (!text || !text[0]) return;
+    Clay_ElementId eid = ui_id(id);
+    UiState s = ui_interact(eid, true);
+    CLAY({ .id = eid, .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(18)), CLAY_SIZING_FIXED(ui_dp(18)) }, .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } },
+           .backgroundColor = ui_col(ui_alpha(g_theme.accent, 0.16f * s.hover_t)), .cornerRadius = UI_RADIUS_ALL(9) }) {
+        ui_icon(ICON_CIRCLE_HELP, 13, ui_mix(g_theme.text3, g_theme.accent, s.hover_t));
+    }
+    ui_tooltip_for_ex(eid, text, 0.12f);
+}
+
+/* ---- scrollbar ------------------------------------------------------------------------------------ */
+static CustomItem *new_custom(UiCustomFn fn, UiGpuFn gpu, void *user);
+typedef struct SbData { f32 y, h, a; } SbData;
+static void sb_draw(UwRect r, void *u) {
+    SbData *d = (SbData *)u;
+    f32 w = ui_dp(3.0f + 3.0f * d->a);
+    UwRect t = { r.x + r.w - w - ui_dp(2), r.y + d->y, w, d->h };
+    uidraw_rect(t, ui_alpha(g_theme.text3, 0.35f + 0.45f * d->a), ui_radius(w * 0.5f));
+}
+
+bool ui_scrollbar(Clay_ElementId scroll_id) {
+    Clay_ScrollContainerData sd = Clay_GetScrollContainerData(scroll_id);
+    if (!sd.found || !sd.scrollPosition) return false;
+    f32 view = sd.scrollContainerDimensions.height, content = sd.contentDimensions.height;
+    if (view < ui_dp(40) || content <= view + 1) return false;
+    UwRect r = ui_rect_of(scroll_id);
+    Clay_ElementId bid = ui_id(ui_fmt("##sb%u", scroll_id.id));
+    UiState s = ui_interact(bid, true);
+    f32 pad = ui_dp(3), track = view - pad * 2, maxs = content - view;
+    f32 thumb = UW_CLAMP(track * view / content, ui_dp(28), track);
+    f32 pos = UW_CLAMP(-sd.scrollPosition->y / maxs, 0.0f, 1.0f);
+    f32 ty = pad + (track - thumb) * pos;
+    static u32 drag_id;
+    static f32 drag_off;
+    if (s.pressed) {
+        f32 my = G.m.y - r.y;
+        drag_id = bid.id;
+        drag_off = (my >= ty && my <= ty + thumb) ? my - ty : thumb * 0.5f;     /* on the track: the thumb jumps there */
+    }
+    if (s.active && drag_id == bid.id && track > thumb) {
+        pos = UW_CLAMP((G.m.y - r.y - pad - drag_off) / (track - thumb), 0.0f, 1.0f);
+        sd.scrollPosition->y = -pos * maxs;
+        ty = pad + (track - thumb) * pos;
+        G.redraw = true;
+    }
+    SbData *d = (SbData *)arena_struct(sizeof(SbData));
+    d->y = ty;
+    d->h = thumb;
+    d->a = UW_MAX(s.hover_t, s.active ? 1.0f : 0.0f);
+    CLAY({ .id = bid, .floating = { .attachTo = CLAY_ATTACH_TO_ELEMENT_WITH_ID, .parentId = scroll_id.id, .zIndex = 20,
+                                    .attachPoints = { CLAY_ATTACH_POINT_RIGHT_TOP, CLAY_ATTACH_POINT_RIGHT_TOP } },
+           .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(12)), CLAY_SIZING_FIXED(view) } },
+           .custom = { .customData = new_custom(sb_draw, NULL, d) } }) {}
+    return s.active;
 }
 
 /* ---- title bar ---------------------------------------------------------------------------------- */
@@ -573,6 +647,7 @@ bool ui_popup_begin(const char *id, Clay_ElementId anchor, f32 width_dp) {
     if (!ui_popup_is_open(id)) return false;
     Clay_ElementId pid = ui_id(ui_fmt("%s##popup", id));
     UwRect pr = ui_rect_of(pid);
+    G.popup_rect_last = pr;
     UwRect ar = G.popup_at_point ? (UwRect){ 0, 0, 0, 0 } : ui_rect_of(anchor);
     if (G.frame > G.popup_frame + 1) {
         bool outside = !uw_rect_contains(pr, G.m.x, G.m.y) && !uw_rect_contains(ar, G.m.x, G.m.y);
@@ -582,6 +657,8 @@ bool ui_popup_begin(const char *id, Clay_ElementId anchor, f32 width_dp) {
     Clay_FloatingElementConfig fl;
     memset(&fl, 0, sizeof fl);
     fl.zIndex = 200;
+    bool unmeasured = pr.w <= 0 || pr.h <= 0;       /* first frame: size unknown, so it cannot be placed yet */
+    if (unmeasured) G.redraw = true;
     if (G.popup_at_point) {
         f32 x = G.popup_x, y = G.popup_y;
         if (pr.w > 0 && x + pr.w > G.w - 4) x = G.w - 4 - pr.w;
@@ -599,17 +676,20 @@ bool ui_popup_begin(const char *id, Clay_ElementId anchor, f32 width_dp) {
         }
         if (pr.w > 0 && ar.x + pr.w > G.w - 4) fl.offset.x = (G.w - 4) - (ar.x + pr.w);
     }
-    f32 appear = ui_anim(pid.id, 2, 1.0f, 26.0f);
+    /* laid out off screen once to learn its size: a popup near the window edge would otherwise show in the wrong
+       place for one frame and then jump (seen as a flash) */
+    if (unmeasured) { fl.attachTo = CLAY_ATTACH_TO_ROOT; fl.parentId = 0; fl.offset = (Clay_Vector2){ -20000, -20000 }; }
     Clay__OpenElement();
     Clay_ElementDeclaration d;
     memset(&d, 0, sizeof d);
     d.id = pid;
     d.floating = fl;
-    d.layout.sizing.width = width_dp > 0 ? CLAY_SIZING_FIXED(ui_dp(width_dp)) : CLAY_SIZING_FIT(ui_dp(160));
+    /* width_dp is the least width: a longer item widens the popup instead of running over its edge */
+    d.layout.sizing.width = CLAY_SIZING_FIT(ui_dp(width_dp > 0 ? width_dp : 160), UW_MAX(ui_dp(160), (f32)G.w - 8));
     d.layout.layoutDirection = CLAY_TOP_TO_BOTTOM;
     d.layout.padding = UI_PAD_ALL(5);
     d.layout.childGap = (uint16_t)ui_dp(1);
-    d.backgroundColor = ui_cola(g_theme.panel2, 0.6f + 0.4f * appear);
+    d.backgroundColor = ui_col(g_theme.panel2);
     d.cornerRadius = UI_RADIUS_ALL(9);
     d.border = (Clay_BorderElementConfig){ ui_col(g_theme.border_strong), { 1, 1, 1, 1, 0 } };
     d.userData = (void *)UI_SHADOW_LG;
@@ -784,18 +864,45 @@ static void draw_shadow_for(const void *ud, UwRect r, f32 radius) {
 static void draw_tooltip(void) {
     if (!G.tip_text) return;
     int px = (int)ui_dp(UI_FS_SMALL + 0.5f);
-    f32 tw = font_measure(FONT_MEDIUM, px, G.tip_text, (int)strlen(G.tip_text), 0);
-    f32 pw = tw + ui_dp(20), ph = ui_dp(26);
+    /* lines: "\n" breaks, long lines wrap at 340 dp */
+    enum { MAXL = 40 };
+    const char *ls[MAXL];
+    int ll[MAXL], nl = 0;
+    f32 maxw = UW_MIN(ui_dp(340), (f32)G.w - ui_dp(40)), tw = 0;
+    for (const char *p = G.tip_text; *p && nl < MAXL;) {
+        const char *e = strchr(p, '\n');
+        int len = e ? (int)(e - p) : (int)strlen(p);
+        int starts[MAXL], lens[MAXL];
+        int n = len ? font_wrap(FONT_MEDIUM, px, p, len, maxw, 0, starts, lens, MAXL) : 0;
+        if (!len) { ls[nl] = p; ll[nl++] = 0; }
+        for (int i = 0; i < n && i < MAXL && nl < MAXL; i++) {
+            ls[nl] = p + starts[i];
+            ll[nl] = lens[i];
+            tw = UW_MAX(tw, font_measure(FONT_MEDIUM, px, ls[nl], ll[nl], 0));
+            nl++;
+        }
+        p += len;
+        if (*p == '\n') p++;
+    }
+    if (!nl) return;
+    f32 lh = ceilf(font_line_height(FONT_MEDIUM, px) * 1.3f);
+    f32 pw = tw + ui_dp(20), ph = nl == 1 ? ui_dp(26) : lh * nl + ui_dp(14);
     f32 x = G.tip_anchor.x + (G.tip_anchor.w - pw) * 0.5f;
     f32 y = G.tip_anchor.y + G.tip_anchor.h + ui_dp(6);
     if (y + ph > G.h - 4) y = G.tip_anchor.y - ph - ui_dp(6);
-    x = UW_CLAMP(x, 4.0f, (f32)G.w - pw - 4.0f);
-    UwRect r = { roundf(x), roundf(y), roundf(pw), ph };
+    x = UW_CLAMP(x, 4.0f, UW_MAX(4.0f, (f32)G.w - pw - 4.0f));
+    y = UW_MAX(y, 4.0f);
+    UwRect r = { roundf(x), roundf(y), roundf(pw), roundf(ph) };
     UwColor bg = g_theme.dark ? uw_hex(0xF2F4F7, 1) : uw_hex(0x1B1E24, 1);
     UwColor fg = g_theme.dark ? uw_hex(0x15181D, 1) : uw_hex(0xF2F4F7, 1);
     uidraw_shadow(r, g_theme.shadow, ui_dp(6), ui_dp(6), 0, 0, ui_dp(2));
     uidraw_rect(r, bg, ui_radius(ui_dp(6)));
-    uidraw_text_box(r, FONT_MEDIUM, px, G.tip_text, -1, fg, 1);
+    if (nl == 1) { uidraw_text_box(r, FONT_MEDIUM, px, ls[0], ll[0], fg, 1); return; }
+    f32 asc = font_ascent(FONT_MEDIUM, px);
+    for (int i = 0; i < nl; i++) {
+        f32 ly = r.y + ui_dp(7) + i * lh;
+        uidraw_text(r.x + ui_dp(10), ly + (lh - font_line_height(FONT_MEDIUM, px)) * 0.5f + asc, FONT_MEDIUM, px, ls[i], ll[i], fg, 0);
+    }
 }
 
 static void layout_debug_walk(Clay_LayoutElement *e, f32 limit, int depth, const char *named) {
@@ -805,7 +912,15 @@ static void layout_debug_walk(Clay_LayoutElement *e, f32 limit, int depth, const
     snprintf(nm, sizeof nm, "%s", named);
     if (hm && hm->elementId.stringId.length) snprintf(nm, sizeof nm, "%.*s", (int)hm->elementId.stringId.length, hm->elementId.stringId.chars);
     bool text = Clay__ElementHasConfig(e, CLAY__ELEMENT_CONFIG_TYPE_TEXT);
-    if (e->minDimensions.width > limit) {
+    static int yaxis = -1;
+    if (yaxis < 0) yaxis = getenv("UW_LAYOUT_DEBUG_Y") != NULL;
+    if (yaxis) {   /* UW_LAYOUT_DEBUG_Y=1: the same walk for minimum heights */
+        if (e->minDimensions.height > limit)
+            UW_LOGI("layout: min height %.0f (h %.0f) > %.0f  depth %d  [%s] %s pad %d+%d gap %d kids %d %.*s", e->minDimensions.height, e->dimensions.height, limit, depth, nm,
+                    e->layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT ? "row" : "col", e->layoutConfig->padding.top, e->layoutConfig->padding.bottom,
+                    e->layoutConfig->childGap, text ? 0 : e->childrenOrTextContent.children.length,
+                    text ? (int)UW_MIN(60, e->childrenOrTextContent.textElementData->text.length) : 0, text ? e->childrenOrTextContent.textElementData->text.chars : "");
+    } else if (e->minDimensions.width > limit) {
         char kids[256] = "";
         if (!text)
             for (int i = 0, o = 0; i < e->childrenOrTextContent.children.length && i < 10 && o < 240; i++) {

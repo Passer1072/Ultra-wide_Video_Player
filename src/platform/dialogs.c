@@ -22,6 +22,9 @@ bool uw_is_media_ext(const char *path, UwFileKind kind) {
     case UW_FILES_FONT: return ext_in(path, k_font_ext);
     case UW_FILES_MEDIA: return ext_in(path, k_video_ext) || ext_in(path, k_image_ext) || ext_in(path, k_audio_ext) || ext_in(path, k_font_ext);
     case UW_FILES_PROJECT: return uw_str_ends_with_ci(path, ".uwv") || uw_str_ends_with_ci(path, ".json");
+    case UW_FILES_PLAYABLE: return uw_str_ends_with_ci(path, ".uwv") || ext_in(path, k_video_ext);
+    case UW_FILES_SCRIPT: return uw_str_ends_with_ci(path, ".lua");
+    case UW_FILES_PLUGIN: return uw_str_ends_with_ci(path, ".uwplugin") || uw_str_ends_with_ci(path, ".json");
     default: return true;
     }
 }
@@ -46,6 +49,13 @@ static void set_filters(IFileDialog *d, UwFileKind kind) {
     case UW_FILES_VENUE: { COMDLG_FILTERSPEC f[2] = { { L"场地配置 (*.uwvenue)", L"*.uwvenue" }, { L"所有文件", L"*.*" } }; IFileDialog_SetFileTypes(d, 2, f); IFileDialog_SetDefaultExtension(d, L"uwvenue"); break; }
     case UW_FILES_TEMPLATE: { COMDLG_FILTERSPEC f[2] = { { L"超宽幕模板 (*.uwtpl)", L"*.uwtpl" }, { L"所有文件", L"*.*" } }; IFileDialog_SetFileTypes(d, 2, f); IFileDialog_SetDefaultExtension(d, L"uwtpl"); break; }
     case UW_FILES_VIDEO: IFileDialog_SetFileTypes(d, 2, &media[1]); break;
+    case UW_FILES_PLAYABLE: {
+        COMDLG_FILTERSPEC f[3] = { { L"超宽幕项目和视频", L"*.uwv;*.mp4;*.mov;*.mkv;*.avi;*.wmv;*.m4v;*.webm;*.ts;*.mts;*.m2ts;*.flv;*.mpg" }, { L"超宽幕项目 (*.uwv)", L"*.uwv" }, media[5] };
+        IFileDialog_SetFileTypes(d, 3, f);
+        break;
+    }
+    case UW_FILES_SCRIPT: { COMDLG_FILTERSPEC f[2] = { { L"互动脚本 (*.lua)", L"*.lua" }, media[5] }; IFileDialog_SetFileTypes(d, 2, f); IFileDialog_SetDefaultExtension(d, L"lua"); break; }
+    case UW_FILES_PLUGIN: { COMDLG_FILTERSPEC f[2] = { { L"超宽幕插件 (*.uwplugin)", L"*.uwplugin;*.json" }, media[5] }; IFileDialog_SetFileTypes(d, 2, f); IFileDialog_SetDefaultExtension(d, L"uwplugin"); break; }
     case UW_FILES_IMAGE: { COMDLG_FILTERSPEC f[2] = { media[2], media[5] }; IFileDialog_SetFileTypes(d, 2, f); break; }
     case UW_FILES_AUDIO: { COMDLG_FILTERSPEC f[2] = { media[3], media[5] }; IFileDialog_SetFileTypes(d, 2, f); break; }
     case UW_FILES_FONT: { COMDLG_FILTERSPEC f[2] = { media[4], media[5] }; IFileDialog_SetFileTypes(d, 2, f); break; }

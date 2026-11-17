@@ -11,6 +11,9 @@ typedef struct ComposeClip {
     const UwClip     *clip;
     const VideoFrame *frame;     /* NULL while decoding */
     f32  opacity;                /* crossfade weight     */
+    f32  local;                  /* seconds since this clip started */
+    bool crossfade;              /* opacity is a cross-fade in progress */
+    bool hidden;                 /* decode it, do not draw it (the other half of a whole-screen transition) */
     int  slot;                   /* history slot (0..1)  */
     bool reset_history;          /* new clip / after seek */
 } ComposeClip;
@@ -45,6 +48,9 @@ void      composer_present(GfxTarget *canvas, ID3D11RenderTargetView *rtv, int r
 
 /* Same, showing only the canvas sub-rectangle `src` (canvas px). */
 void      composer_present_region(GfxTarget *canvas, ID3D11RenderTargetView *rtv, int rt_w, int rt_h, UwRect dst, UwRect src);
+/* The same with corner correction (project_warp_params); src in the picture's own pixels. wp off = plain present. */
+void      composer_present_warp(GfxTarget *canvas, ID3D11RenderTargetView *rtv, int rt_w, int rt_h, UwRect dst, UwRect src, const UwWarpParams *wp);
+bool      composer_readback_warp(GfxTarget *canvas, const UwWarpParams *wp, u8 *rgba);
 
 /* Render canvas to RGBA8 memory (w*h*4) - used for --render-frame and AI snapshots. */
 bool      composer_readback(GfxTarget *canvas, u8 *rgba);

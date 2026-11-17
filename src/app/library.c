@@ -71,7 +71,7 @@ static int jenum(yyjson_val *o, const char *k, const char *const *names, int n, 
     int v = refl_enum_parse(names, n, js(o, k));
     return v < 0 ? def : v;
 }
-#define CPY(dst, s) snprintf(dst, sizeof dst, "%s", s)
+#define CPY(dst, s) (snprintf(dst, sizeof dst, "%s", s), uw_utf8_cut(dst))
 
 static void load_images(yyjson_val *arr, LibImage **out, bool user) {
     size_t i, n;
@@ -663,21 +663,33 @@ static void render_template(int i) {
     cf.t = 4.0;    /* entrance animations finished */
     composer_render(c, &cf, &g_big);
     ID3D11DeviceContext_GenerateMips(g_gfx->ctx, g_big.srv);
-    /* two-up preview: left wall | right wall (the centre plays the user's video) */
-    const int PW = 704, PH = 198, gap = 8;
+    /* preview in wall order: left wall | left side area | (the user's video) | right side area | right wall.
+       The side areas are narrow panels cropped around their content, which sits towards the video. */
+    const int PW = 704, PH = 198;
     gfx_target_ensure(&pv->rt, PW, PH, DXGI_FORMAT_R8G8B8A8_UNORM, false);
     gfx_bind_gfx_target(&pv->rt);
     gfx_clear(pv->rt.rtv, uw_hex(0x0B0D12, 1));
-    f32 half = (PW - gap) * 0.5f;
-    UwRect lw = project_wall_rect(p, UW_WALL_LEFT), rw = project_wall_rect(p, UW_WALL_RIGHT);
-    for (int k = 0; k < 2; k++) {
-        UwRect src = k == 0 ? lw : rw;
-        if (src.w < 1) continue;
-        /* cover-crop the wall into the half panel */
-        f32 pa = half / PH, wa = src.w / src.h;
-        if (wa > pa) { f32 nw = src.h * pa; src.x += (src.w - nw) * 0.5f; src.w = nw; }
-        else { f32 nh = src.w / pa; src.y += (src.h - nh) * 0.5f; src.h = nh; }
-        composer_present_region(&g_big, pv->rt.rtv, PW, PH, (UwRect){ k == 0 ? 0 : half + gap, 0, half, (f32)PH }, src);
+    UwRect bl = project_wall_rect(p, UW_ZONE_BAR_LEFT), br = project_wall_rect(p, UW_ZONE_BAR_RIGHT);
+    bool bars = bl.w >= 1 && br.w >= 1 && (project_region_custom(p, UW_ZONE_BAR_LEFT) || project_region_custom(p, UW_ZONE_BAR_RIGHT));
+    const f32 gap = 4, mid = 10, barw = bars ? 84.0f : 0.0f;
+    f32 wallw = bars ? (PW - 2 * barw - 2 * gap - mid) * 0.5f : (PW - 8) * 0.5f;
+    struct { UwRect src; f32 x, w, focus; } panel[4] = {
+        { project_wall_rect(p, UW_WALL_LEFT), 0, wallw, 0.5f },
+        { bl, wallw + gap, barw, 0.56f },
+        { br, wallw + gap + barw + mid, barw, 0.44f },
+        { project_wall_rect(p, UW_WALL_RIGHT), PW - wallw, wallw, 0.5f },
+    };
+    for (int k = 0; k < 4; k++) {
+        UwRect src = panel[k].src;
+        if (src.w < 1 || panel[k].w < 1) continue;
+        /* cover-crop the region into its panel, keeping the focus point in view */
+        f32 pa = panel[k].w / PH, wa = src.w / src.h;
+        if (wa > pa) {
+            f32 nw = src.h * pa;
+            src.x += UW_CLAMP(src.w * panel[k].focus - nw * 0.5f, 0.0f, src.w - nw);
+            src.w = nw;
+        } else { f32 nh = src.w / pa; src.y += (src.h - nh) * 0.5f; src.h = nh; }
+        composer_present_region(&g_big, pv->rt.rtv, PW, PH, (UwRect){ panel[k].x, 0, panel[k].w, (f32)PH }, src);
     }
     composer_destroy(c);
     project_free(p);

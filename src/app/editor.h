@@ -9,7 +9,8 @@
 #include "../compose/layers.h"
 #include "../ui/ui.h"
 
-typedef enum SelKind { SEL_NONE, SEL_WALL, SEL_CLIP, SEL_LAYER, SEL_ASSET, SEL_TCLIP } SelKind;   /* TCLIP: clip on V2.. / A2.. */
+typedef enum SelKind { SEL_NONE, SEL_WALL, SEL_CLIP, SEL_LAYER, SEL_ASSET, SEL_TCLIP, SEL_FILL } SelKind;   /* TCLIP: clip on V2.. / A2..;
+                         FILL: the blur extension (模糊扩展) beside a clip's picture on the centre wall, sel_id = the clip */
 
 typedef struct Thumb {
     UwId asset;
@@ -32,6 +33,7 @@ typedef struct Editor {
     SelKind sel;
     UwWallId sel_wall;
     UwId sel_id;
+    bool sel_from_list;       /* the layer was picked in the layer list / timeline: canvas drags move it wherever they start */
 
     /* UI state */
     bool pro;
@@ -76,6 +78,19 @@ int  editor_shot(const char *open_path, int w, int h, f32 scale, bool dark, cons
 /* change tracking - call after mutating E->proj directly */
 void editor_changed(bool media_changed);
 void editor_commit(void);                     /* close the current gesture now */
+void editor_set_corners(int left, int right);  /* true wall corners (canvas x); 0 = at the split */
+/* Scenes: the canvas shows (and edits) the scene of the clip under the playhead. */
+void editor_scene_follow(void);                /* every frame */
+void editor_scene_select(int idx);             /* edit this scene until the playhead enters another clip */
+int  editor_scene_new_for_clip(int clip_index, const char *name);   /* a copy of the current design, used by that clip; returns its index */
+/* Whole-screen transition of a clip into the next one: a built-in name, "custom" + code, or "" for none. */
+void editor_clip_set_screen_fx(UwClip *c, const char *name, const char *code);
+/* Removes the background of an image layer's picture: a new picture asset with transparency replaces the layer's
+   (the original stays in the project). method: 0 auto, 1 plain colour, 2 AI model; tolerance 0 = default.
+   summary gets what was done ("AI 抠图，去掉了 63% 的画面"). One undo step. */
+bool editor_layer_cutout(const char *layer_id, int method, f32 tolerance, char *summary, size_t sn, char *err, size_t errn);
+/* One-click recolour: picks solid / colourise from the picture (transparent pictures become solid). */
+bool editor_layer_recolor(const char *layer_id, UwColor c, f32 amount, int mode /* -1 auto */);
 void editor_undo(void);
 void editor_redo(void);
 bool editor_can_undo(void);
@@ -110,11 +125,15 @@ bool     editor_move_clip(const char *id, int new_index);
 /* Region locked (UwRegionMode): no template changes, no edits. guard() also tells the user. */
 bool editor_region_locked(UwWallId w);
 bool editor_region_guard(UwWallId w);
+/* move a layer to another region (keeps its place on the canvas, goes on top there); NULL + toast when not possible */
+UwLayer *editor_move_layer_to(const char *id, UwWallId target, bool quiet);
 UwLayer *editor_add_layer(UwWallId wall, UwLayerType type, const char *asset_id, const char *text);
 bool     editor_delete_layer(const char *id);
 UwLayer *editor_duplicate_layer(const char *id);
 bool     editor_move_layer(const char *id, int delta);    /* z-order within its wall */
 bool     editor_delete_asset(const char *id);
+bool     editor_asset_available(const UwAsset *a);       /* its data is in the package or its file exists */
+bool     editor_relink_asset(const char *id, const char *path);   /* "替换文件…" */
 void     editor_set_split(int a, int b);
 /* video frame on the centre wall: fractions of the centre wall, NULL = automatic. Side-area layouts follow. */
 void     editor_set_video_frame(const f32 *fr);

@@ -1,4 +1,5 @@
 #include "venue.h"
+#include "project_json.h"
 #include "../app/settings.h"
 #include "yyjson.h"
 
@@ -21,6 +22,7 @@ void venue_default_builtin(UwVenue *v) {
     v->split[0] = 1920;
     v->split[1] = 5760;
     v->safe_margin = 60;
+    project_defaults_warp(&v->warp);
     snprintf(v->note, sizeof v->note, "左墙 1920 · 中墙 3840 · 右墙 1920，四台投影融合");
 }
 
@@ -33,6 +35,9 @@ void venue_from_project(const UwProject *p, UwVenue *v) {
     v->split[1] = p->split[1];
     v->safe_margin = p->safe_margin;
     v->bar_width = p->bar_width;
+    v->corner[0] = p->corner[0];
+    v->corner[1] = p->corner[1];
+    v->warp = p->warp;
 }
 
 static void sanitize(const char *name, char *out, size_t n) {
@@ -53,6 +58,7 @@ static void clampv(UwVenue *v) {
     v->split[1] = UW_CLAMP(v->split[1], v->split[0], v->canvas_w);
     v->safe_margin = UW_CLAMP(v->safe_margin, 0, 2000);
     v->bar_width = UW_MAX(v->bar_width, 0);
+    for (int i = 0; i < 2; i++) v->corner[i] = UW_CLAMP(v->corner[i], 0, v->canvas_w);
 }
 
 bool venue_load(const char *path, UwVenue *v) {
@@ -76,6 +82,9 @@ bool venue_load(const char *path, UwVenue *v) {
     if ((x = yyjson_obj_get(r, "right_width"))) v->split[1] = v->canvas_w - (int)yyjson_get_num(x);
     if ((x = yyjson_obj_get(r, "safe_margin"))) v->safe_margin = (int)yyjson_get_num(x);
     if ((x = yyjson_obj_get(r, "bar_width"))) v->bar_width = (int)yyjson_get_num(x);
+    if (yyjson_arr_size(x = yyjson_obj_get(r, "corners")) == 2)
+        for (int i = 0; i < 2; i++) v->corner[i] = (int)yyjson_get_num(yyjson_arr_get(x, (size_t)i));
+    warp_from_json(&v->warp, yyjson_obj_get(r, "warp"));
     yyjson_doc_free(d);
     clampv(v);
     return true;
@@ -97,6 +106,13 @@ bool venue_save_to(const UwVenue *v0, const char *path) {
     yyjson_mut_obj_add_int(d, r, "right_width", v.canvas_w - v.split[1]);
     yyjson_mut_obj_add_int(d, r, "safe_margin", v.safe_margin);
     yyjson_mut_obj_add_int(d, r, "bar_width", v.bar_width);
+    if (v.corner[0] > 0 || v.corner[1] > 0) {
+        yyjson_mut_val *ca = yyjson_mut_arr(d);
+        yyjson_mut_arr_add_int(d, ca, v.corner[0]);
+        yyjson_mut_arr_add_int(d, ca, v.corner[1]);
+        yyjson_mut_obj_add_val(d, r, "corners", ca);
+    }
+    yyjson_mut_obj_add_val(d, r, "warp", warp_to_json(d, &v.warp));
     yyjson_mut_obj_add_strcpy(d, r, "note", v.note);
     size_t len;
     char *js = yyjson_mut_write(d, YYJSON_WRITE_PRETTY | YYJSON_WRITE_ALLOW_INVALID_UNICODE, &len);
@@ -184,7 +200,9 @@ void venue_get_default(UwVenue *out) {
 
 bool venue_matches(const UwProject *p, const UwVenue *v) {
     return p->canvas_w == v->canvas_w && p->canvas_h == v->canvas_h && p->split[0] == v->split[0] && p->split[1] == v->split[1] &&
-           p->safe_margin == v->safe_margin && p->bar_width == v->bar_width;
+           p->safe_margin == v->safe_margin && p->bar_width == v->bar_width &&
+           p->corner[0] == v->corner[0] && p->corner[1] == v->corner[1] &&
+           (v->warp.eye_dist <= 0.001f || !memcmp(&p->warp, &v->warp, sizeof p->warp));
 }
 
 void venue_describe(const UwVenue *v, char *out, size_t n) {
@@ -223,6 +241,9 @@ void venue_apply(UwProject *p, const UwVenue *v0) {
     p->split[1] = v.split[1];
     p->safe_margin = v.safe_margin;
     p->bar_width = v.bar_width;
+    p->corner[0] = v.corner[0];
+    p->corner[1] = v.corner[1];
+    if (v.warp.eye_dist > 0.001f) p->warp = v.warp;      /* a venue made without correction settings keeps the project's */
     for (int w = 0; w < UW_REGION_COUNT; w++) {
         UwRect nr = project_wall_rect(p, (UwWallId)w);
         if (old[w].w < 1 || old[w].h < 1 || nr.w < 1) continue;

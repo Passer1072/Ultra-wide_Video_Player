@@ -1,6 +1,7 @@
 /* Settings dialog: output, exhibition mode, schedule, LAN remote, AI providers, about. */
 #include "editor.h"
 #include "editor_ui.h"
+#include "venue_adjust.h"
 #include "settings.h"
 #include "../ui/ui.h"
 #include "../platform/dialogs.h"
@@ -9,6 +10,7 @@
 #include "../media/media.h"
 #include "../kiosk/kiosk.h"
 #include "../ai/agent.h"
+#include "../vision/components.h"
 #include "qrcodegen.h"
 #include "../project/venue.h"
 
@@ -45,8 +47,8 @@ static void section_title(const char *icon, const char *title, const char *sub) 
         CLAY({ .layout = { .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
             ui_icon(icon, 16, g_theme.accent);
             ui_text(title, FONT_SEMIBOLD, UI_FS_H2, g_theme.text);
+            if (sub) ui_help(ui_fmt("st-%s", title), sub);
         }
-        if (sub) ui_paragraph(ui_fmt("st-%s", title), sub, FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
     }
 }
 
@@ -54,8 +56,10 @@ static bool toggle_row(const char *id, const char *label, const char *sub, bool 
     bool ch = false;
     CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(12), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER }, .padding = UI_PAD(0, 0, 4, 4) } }) {
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) } }) {
-            ui_text(label, FONT_MEDIUM, UI_FS_BODY, g_theme.text);
-            if (sub) ui_paragraph(ui_fmt("%s-sub", id), sub, FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+            CLAY({ .layout = { .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                ui_text(label, FONT_MEDIUM, UI_FS_BODY, g_theme.text);
+                if (sub) ui_help(ui_fmt("%s-sub", id), sub);
+            }
         }
         ch = ui_toggle(id, v);
     }
@@ -194,6 +198,7 @@ static void tab_venue(void) {
                 venues_reload(v.name);
                 ui_toast(UI_TOAST_SUCCESS, "已保存场地「%s」", v.name);
             }
+            if (E && E->win && ui_button_sized("ven-adjust", ICON_RULER_DIMENSION_LINE, "全屏调整…", UI_BTN_SECONDARY, -1, 30)) venue_adjust_open();
             if (ui_button_sized("ven-imp", ICON_FILE_DOWN, "导入…", UI_BTN_SECONDARY, -1, 30)) {
                 char **ps = uw_dialog_open(E && E->win ? uw_window_hwnd(E->win) : NULL, "导入场地配置", UW_FILES_VENUE, false);
                 if (ps) {
@@ -294,31 +299,93 @@ static void tab_output(void) {
     if (toggle_row("set-hw", "显卡硬件解码", "建议开启；个别老旧驱动出现花屏时可关闭", &s->hw_decode)) { media_set_hw_allowed(s->hw_decode); save(); }
 }
 
+/* 开机自动播放: shown in the settings of the editor (展厅模式 tab) and of the play mode */
+void settings_autoplay_section(void) {
+    AppSettings *s = &g_settings;
+    section_title(ICON_POWER, "开机自动播放",
+                  "电脑开机登录后，自动全屏播放指定的视频、.uwv 项目，或一个文件夹里的全部视频（按文件名顺序）。\n"
+                  "和「开机自动进入展厅模式」二选一：打开一个会关掉另一个。");
+    bool on = s->autoplay_on;
+    if (toggle_row("ap-on", "开机后自动播放", "写入当前用户的开机启动项（无需管理员权限）", &on)) {
+        if (sys_set_autostart_mode(on ? 2 : 0)) {
+            bool was_kiosk = s->autostart;
+            s->autoplay_on = on;
+            if (on) s->autostart = false;
+            ui_toast(UI_TOAST_SUCCESS, on ? (was_kiosk ? "已设置开机自动播放（替代了开机进入展厅模式）" : "已设置开机自动播放") : "已取消开机自动播放");
+        } else ui_toast(UI_TOAST_ERROR, "设置开机启动失败");
+    }
+    ui_prop_begin("播放内容");
+    if (ui_text_input("ap-path", s->autoplay_path, sizeof s->autoplay_path, "视频 / 项目文件，或文件夹")) save();
+    void *hw = E && E->win ? uw_window_hwnd(E->win) : NULL;
+    if (ui_button_sized("ap-file", ICON_FILE_VIDEO, NULL, UI_BTN_SECONDARY, 30, 0)) {
+        char **ps = uw_dialog_open(hw, "选择开机播放的文件", UW_FILES_PLAYABLE, false);
+        if (ps && uw_vec_len(ps)) { snprintf(s->autoplay_path, sizeof s->autoplay_path, "%s", ps[0]); save(); }
+        uw_free_paths(ps);
+    }
+    ui_tooltip_for(ui_id("ap-file"), "选择一个文件");
+    if (ui_button_sized("ap-dir", ICON_FOLDER_OPEN, NULL, UI_BTN_SECONDARY, 30, 0)) {
+        char *p = uw_dialog_folder(hw, "选择开机播放的文件夹");
+        if (p) { snprintf(s->autoplay_path, sizeof s->autoplay_path, "%s", p); uw_free(p); save(); }
+    }
+    ui_tooltip_for(ui_id("ap-dir"), "选择一个文件夹（播放里面的全部视频和项目）");
+    ui_prop_end();
+    if (s->autoplay_on && !s->autoplay_path[0]) ui_text("还没有选择要播放的文件或文件夹", FONT_REGULAR, UI_FS_SMALL, g_theme.warning);
+    else if (s->autoplay_path[0] && !uw_file_exists(s->autoplay_path) && !uw_dir_exists(s->autoplay_path))
+        ui_text("找不到这个文件或文件夹（U 盘或网络盘要在开机时能访问到）", FONT_REGULAR, UI_FS_SMALL, g_theme.warning);
+    {
+        static const char *opts[] = { "列表循环", "单个循环" };
+        ui_prop_help("列表循环：按顺序播放全部文件，播完回到第一个。单个循环：只反复播放第一个文件。");
+        ui_prop_begin("循环方式");
+        if (ui_segmented("ap-rep", &s->autoplay_repeat, opts, NULL, 2)) save();
+        ui_prop_end();
+    }
+    if (toggle_row("ap-mute", "静音播放", "开机自动播放时不出声（播放中按 M 可以临时打开声音）", &s->autoplay_mute)) save();
+}
+
 static void tab_kiosk(void) {
     AppSettings *s = &g_settings;
     section_title(ICON_POWER, "展厅模式", "开机后自动全屏播放指定项目；程序意外退出会在 2 秒内自动重启。按住 Esc 2 秒可退出展厅模式。");
     path_row("set-kp", "播放项目", s->kiosk_project, sizeof s->kiosk_project, false, UW_FILES_PROJECT);
     path_row("set-lib", "项目库", s->library_dir, sizeof s->library_dir, true, UW_FILES_ANY);
     bool on = s->autostart;
-    if (toggle_row("set-auto", "开机自动进入展厅模式", "写入当前用户的开机启动项（无需管理员权限）", &on)) {
-        if (sys_set_autostart(on)) { s->autostart = on; ui_toast(UI_TOAST_SUCCESS, on ? "已设置开机自动播放" : "已取消开机自动播放"); }
-        else ui_toast(UI_TOAST_ERROR, "设置开机启动失败");
+    if (toggle_row("set-auto", "开机自动进入展厅模式", "写入当前用户的开机启动项（无需管理员权限）。和「开机自动播放」二选一。", &on)) {
+        if (sys_set_autostart(on)) {
+            bool was_ap = s->autoplay_on;
+            s->autostart = on;
+            if (on) s->autoplay_on = false;
+            ui_toast(UI_TOAST_SUCCESS, on ? (was_ap ? "已设置开机进入展厅模式（替代了开机自动播放）" : "已设置开机进入展厅模式") : "已取消开机进入展厅模式");
+        } else ui_toast(UI_TOAST_ERROR, "设置开机启动失败");
     }
     bool reg = sys_file_assoc_registered();
+    bool elsewhere = reg && sys_file_assoc_elsewhere();
     CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) } }) {
-            ui_text("双击 .uwv 文件直接全屏播放", FONT_MEDIUM, UI_FS_BODY, g_theme.text);
-            ui_text(reg ? "已关联 · 右键菜单含「在编辑器中打开」" : "尚未关联", FONT_REGULAR, UI_FS_SMALL, reg ? g_theme.success : g_theme.text3);
+            ui_text("双击 .uwv 文件用这个程序打开", FONT_MEDIUM, UI_FS_BODY, g_theme.text);
+            if (elsewhere) {
+                char *t = sys_file_assoc_target();
+                ui_paragraph("set-assoc-where", ui_fmt("现在关联到另一份程序：%s", t ? t : "?"), FONT_REGULAR, UI_FS_SMALL, g_theme.warning, 1.4f);
+                uw_free(t);
+            } else ui_text(reg ? "已关联到这个版本 · 右键菜单含「全屏播放」「在编辑器中打开」" : "尚未关联", FONT_REGULAR, UI_FS_SMALL, reg ? g_theme.success : g_theme.text3);
         }
-        if (ui_button("set-assoc", ICON_FILE_CHECK, reg ? "重新关联" : "关联文件", UI_BTN_SECONDARY)) {
-            if (sys_register_file_assoc()) ui_toast(UI_TOAST_SUCCESS, "已关联 .uwv 文件");
+        if (ui_button("set-assoc", ICON_FILE_CHECK, elsewhere ? "改为这个版本" : reg ? "重新关联" : "关联文件", elsewhere ? UI_BTN_PRIMARY : UI_BTN_SECONDARY)) {
+            if (sys_register_file_assoc()) ui_toast(UI_TOAST_SUCCESS, "已关联 .uwv 文件到这个版本");
             else ui_toast(UI_TOAST_ERROR, "关联失败");
         }
     }
+    {
+        static const char *opts[] = { "每次询问", "播放", "编辑" };
+        ui_prop_help("双击或拖到程序图标上打开 .uwv 文件时进入哪种模式。“每次询问”会先让你选择编辑还是播放。");
+        ui_prop_begin("直接打开 .uwv 时");
+        if (ui_segmented("set-fopen", &s->file_open_mode, opts, NULL, 3)) settings_save();
+        ui_prop_end();
+    }
+    ui_separator(false);
+    settings_autoplay_section();
+    ui_separator(false);
     if (ui_button_sized("set-kiosk-now", ICON_PLAY, "立即进入展厅模式", UI_BTN_PRIMARY, -1, 34)) {
         wchar_t exe[MAX_PATH];
         GetModuleFileNameW(NULL, exe, MAX_PATH);
-        ShellExecuteW(NULL, L"open", exe, L"--kiosk", NULL, SW_SHOWNORMAL);
+        uw_shell_open(exe, L"--kiosk");
     }
 }
 
@@ -437,9 +504,11 @@ static void tab_remote(void) {
     CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(16), .padding = UI_PAD(0, 0, 6, 0) } }) {
         ui_custom(CLAY_ID("set-qr"), (Clay_Sizing){ CLAY_SIZING_FIXED(ui_dp(150)), CLAY_SIZING_FIXED(ui_dp(150)) }, qr_draw, NULL);
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(8) } }) {
-            ui_text("手机扫码或在浏览器输入：", FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+            CLAY({ .layout = { .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                ui_text("手机扫码或在浏览器输入", FONT_REGULAR, UI_FS_LABEL, g_theme.text2);
+                ui_help("set-rm-note", "首次启动时 Windows 防火墙可能弹窗询问，请允许「专用网络」访问。\n展厅电脑建议使用有线网口，并与手机连接同一路由器。");
+            }
             ui_text(url, FONT_SEMIBOLD, UI_FS_H2, g_theme.text);
-            ui_paragraph("set-rm-note", "首次启动时 Windows 防火墙可能弹窗询问，请允许「专用网络」访问。展厅电脑建议使用有线网口，并与手机连接同一路由器。", FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
         }
     }
 }
@@ -628,14 +697,128 @@ static void tab_ai(void) {
         "AI 的所有操作都直接执行，适合熟练用户；每一轮修改仍可在对话中一键撤销。",
     };
     int seg = 2 - UW_CLAMP(s->ai_confirm_mode, 0, 2);
+    ui_prop_help(ui_fmt("%s：%s\n%s：%s\n%s：%s", cm[0], cm_desc[0], cm[1], cm_desc[1], cm[2], cm_desc[2]));
     ui_prop_begin("审批模式");
     if (ui_segmented("ai-cm", &seg, cm, NULL, 3)) { s->ai_confirm_mode = 2 - seg; save(); }
     ui_prop_end();
-    ui_paragraph("ai-cm-desc", cm_desc[seg], FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
     f32 steps = (f32)s->ai_max_steps;
     ui_prop_begin("单轮步数上限");
     if (ui_drag_float("ai-steps", &steps, 0.2f, 4, 100, "%.0f 步")) { s->ai_max_steps = (int)steps; save(); }
     ui_prop_end();
+    ui_prop_help("AI 看懂主视频、截图查看效果时用来看画面的模型（需要支持图片输入）。\nDeepSeek 用 deepseek-flash；deepseek-v4-pro 不能看图。\n"
+                 "画面截图会发送给当前供应商；讲话和画面文字在本机识别（见「本地 AI 组件」）。");
+    ui_prop_begin("看图模型");
+    if (ui_text_input("ai-vmodel", s->ai_vision_model, sizeof s->ai_vision_model, "deepseek-flash")) save();
+    ui_prop_end();
+}
+
+/* ---- local AI components ------------------------------------------------------------------------------------- */
+static int g_comp_license = -1;     /* component waiting for the user to accept its licence before downloading */
+
+static void open_url(const char *u) {
+    wchar_t *w = uw_utf8_to_wide(u);
+    uw_shell_open(w, NULL);
+    uw_free(w);
+}
+
+static void comp_card(CompId c) {
+    CompView v;
+    comp_view(c, &v);
+    if (v.busy) ui_request_redraw();
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(6), .padding = UI_PAD(14, 14, 12, 12) },
+           .backgroundColor = ui_col(g_theme.panel2), .cornerRadius = UI_RADIUS_ALL(10), .border = { ui_col(g_theme.border), { 1, 1, 1, 1, 0 } } }) {
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            ui_icon(c == COMP_RUNTIME ? ICON_CPU : c == COMP_ASR ? ICON_AUDIO_LINES : c == COMP_MATTING ? ICON_ERASER : ICON_SCAN_TEXT, 16, g_theme.accent);
+            ui_text(v.title, FONT_SEMIBOLD, UI_FS_BODY, g_theme.text);
+            ui_spacer();
+            if (v.status == COMP_READY)
+                ui_badge(v.bundled ? "已安装 · 随软件附带" : "已安装", ui_alpha(g_theme.success, 0.15f), g_theme.success);
+            else if (v.status == COMP_PARTIAL) ui_badge("不完整", ui_alpha(g_theme.warning, 0.18f), g_theme.warning);
+            else ui_badge("未安装", g_theme.panel3, g_theme.text2);
+        }
+        ui_paragraph(ui_fmt("cmp-desc-%d", c), v.desc, FONT_REGULAR, UI_FS_SMALL, g_theme.text2, 1.45f);
+        ui_paragraph(ui_fmt("cmp-src-%d", c), ui_fmt("大小 %.1f MB · 已有 %.1f MB · 来源：%s", v.total_bytes / 1048576.0, v.installed_bytes / 1048576.0, v.source),
+                     FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+        Clay_ElementId lid = ui_idi("cmp-lic", c);
+        UiState ls = ui_interact(lid, true);
+        if (ls.clicked) open_url(v.license_url);
+        if (ls.hovered) ui_set_cursor(2);
+        CLAY({ .id = lid, .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(4) } }) {
+            ui_paragraph(ui_fmt("cmp-lict-%d", c), ui_fmt("许可：%s  ↗", v.license), FONT_REGULAR, UI_FS_SMALL, ls.hovered ? g_theme.accent : g_theme.text3, 1.4f);
+        }
+        if (v.busy) {
+            ui_progress(v.progress);
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                ui_icon(ICON_LOADER_CIRCLE, 13, g_theme.accent);
+                ui_text(ui_fmt("%s  %.0f%%", v.message, v.progress * 100), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+                ui_spacer();
+                if (ui_button_sized(ui_fmt("cmp-cancel-%d", c), ICON_X, "取消", UI_BTN_SECONDARY, 0, 28)) comp_cancel(c);
+            }
+        } else {
+            if (v.message[0])   /* the row must span the card: a paragraph in a fit-width row wraps after every character */
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_TOP } } }) {
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(14)), UI_FIT }, .padding = UI_PAD(0, 0, 2, 0) } }) {
+                        ui_icon(v.last_ok ? ICON_CIRCLE_CHECK : ICON_CIRCLE_ALERT, 13, v.last_ok ? g_theme.success : g_theme.warning);
+                    }
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {
+                        ui_paragraph(ui_fmt("cmp-msg-%d", c), v.message, FONT_REGULAR, UI_FS_SMALL, g_theme.text2, 1.4f);
+                    }
+                }
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                if (v.status != COMP_READY) {
+                    const char *lab = v.status == COMP_PARTIAL ? "补齐下载" : "下载";
+                    if (ui_button_sized(ui_fmt("cmp-dl-%d", c), ICON_DOWNLOAD, lab, UI_BTN_PRIMARY, 0, 30)) {
+                        if (c == COMP_ASR) g_comp_license = c;          /* FunASR licence: ask first (inline - settings is the one modal) */
+                        else comp_install_start(c);
+                    }
+                }
+                if (ui_button_sized(ui_fmt("cmp-impd-%d", c), ICON_FOLDER_INPUT, "从文件夹导入", UI_BTN_SECONDARY, 0, 30)) {
+                    char *dir = uw_dialog_folder(NULL, "选择包含模型文件的文件夹");
+                    if (dir) { comp_import_start(c, dir); uw_free(dir); }
+                }
+                if (c != COMP_OCR && c != COMP_MATTING && ui_button_sized(ui_fmt("cmp-impa-%d", c), ICON_FILE_ARCHIVE, "导入压缩包", UI_BTN_SECONDARY, 0, 30)) {
+                    char **f = uw_dialog_open(NULL, "选择官方发布的 .tar.bz2 压缩包", UW_FILES_ANY, false);
+                    if (f && uw_vec_len(f)) comp_import_start(c, f[0]);
+                    if (f) uw_free_paths(f);
+                }
+                ui_spacer();
+                if (v.status != COMP_MISSING) {
+                    if (ui_icon_button(ui_fmt("cmp-ver-%d", c), ICON_SHIELD_CHECK, "校验文件完整性", false)) comp_verify_start(c);
+                    if (ui_icon_button(ui_fmt("cmp-dir-%d", c), ICON_FOLDER_OPEN, "打开文件夹", false)) { char *d = comp_dir(c); open_url(d); uw_free(d); }
+                    if (!(v.bundled && c == COMP_RUNTIME) && ui_icon_button(ui_fmt("cmp-del-%d", c), ICON_TRASH_2, "删除", false)) {
+                        char err[160];
+                        comp_delete(c, err, sizeof err);
+                    }
+                }
+            }
+            if (g_comp_license == (int)c) {
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(8), .padding = UI_PAD(12, 12, 10, 10) },
+                       .backgroundColor = ui_col(g_theme.accent_soft), .cornerRadius = UI_RADIUS_ALL(8) }) {
+                    ui_text("下载前请确认许可", FONT_SEMIBOLD, UI_FS_SMALL, g_theme.text);
+                    ui_paragraph("cmp-lic-body",
+                                 "SenseVoiceSmall 由 FunAudioLLM（阿里巴巴通义实验室）发布，使用《FunASR 模型开源许可协议 1.1》：可以使用、复制、修改和分享，须注明来源与作者；"
+                                 "协议中注明模型“仅供参考与学习”，商业用途请自行评估。约 229 MB，下载后在本机运行，声音不会上传。",
+                                 FONT_REGULAR, UI_FS_SMALL, g_theme.text2, 1.5f);
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                        if (ui_button_sized("cmp-lic-read", ICON_EXTERNAL_LINK, "阅读协议全文", UI_BTN_GHOST, 0, 28)) open_url("https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE");
+                        ui_spacer();
+                        if (ui_button_sized("cmp-lic-no", NULL, "取消", UI_BTN_SECONDARY, 0, 28)) g_comp_license = -1;
+                        if (ui_button_sized("cmp-lic-ok", ICON_DOWNLOAD, "同意并下载", UI_BTN_PRIMARY, 0, 28)) {
+                            g_comp_license = -1;
+                            if (!comp_install_start(c)) ui_toast(UI_TOAST_ERROR, "没能开始下载（可能已经在下载或校验中）");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void tab_local(void) {
+    section_title(ICON_CPU, "本地 AI 组件",
+                  "AI 看懂视频时在本机运行的识别模型：把讲话转成文字、找出画面里的字，以及它们共用的运行环境。都不依赖系统自带的功能，可以单独下载、删除，"
+                  "或从文件夹 / 压缩包导入（给不能联网的电脑）。每个文件下载后都会校验，通过才会使用；声音和画面在本机识别，不会上传。没有这些组件时，AI 仍然能看画面，只是对讲话和小字没那么准。");
+    for (int c = 0; c < COMP_COUNT; c++) comp_card((CompId)c);
 }
 
 static void tab_about(void) {
@@ -650,14 +833,14 @@ static void tab_about(void) {
             char *d = uw_localappdata_dir();
             char *l = uw_path_join(d, "logs");
             wchar_t *w = uw_utf8_to_wide(l);
-            ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+            uw_shell_open(w, NULL);
             uw_free(w); uw_free(l); uw_free(d);
         }
         if (ui_button("about-help", ICON_CIRCLE_HELP, "使用手册", UI_BTN_SECONDARY)) {
             char *d = uw_exe_dir();
             char *h = uw_path_join(d, "docs\\index.html");
             wchar_t *w = uw_utf8_to_wide(h);
-            ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+            uw_shell_open(w, NULL);
             uw_free(w); uw_free(h); uw_free(d);
         }
     }
@@ -665,8 +848,8 @@ static void tab_about(void) {
 
 void editor_settings_dialog(void) {
     if (!ui_modal_begin("settings", "设置", 860)) return;
-    static const char *tabs[] = { "场地配置", "播放输出", "展厅模式", "定时计划", "局域网遥控", "AI 助手", "关于" };
-    static const char *icons[] = { ICON_RULER_DIMENSION_LINE, ICON_MONITOR, ICON_POWER, ICON_CALENDAR_CLOCK, ICON_WIFI, ICON_BOT, ICON_INFO };
+    static const char *tabs[] = { "场地配置", "播放输出", "展厅模式", "定时计划", "局域网遥控", "AI 助手", "本地 AI 组件", "关于" };
+    static const char *icons[] = { ICON_RULER_DIMENSION_LINE, ICON_MONITOR, ICON_POWER, ICON_CALENDAR_CLOCK, ICON_WIFI, ICON_BOT, ICON_CPU, ICON_INFO };
     /* fixed: tab list on the left; scrolls: the page on the right */
     CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_modal_fit_h(ui_dp(560), 0)) }, .childGap = (uint16_t)ui_dp(16) } }) {
         CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(170)), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) } }) {
@@ -693,9 +876,11 @@ void editor_settings_dialog(void) {
             case SET_TAB_SCHEDULE: tab_schedule(); break;
             case SET_TAB_REMOTE: tab_remote(); break;
             case SET_TAB_AI: tab_ai(); break;
+            case SET_TAB_LOCAL: tab_local(); break;
             default: tab_about(); break;
             }
         }
+        ui_scrollbar(CLAY_IDI("set-body", g_tab));
     }
     ui_modal_end();
 }

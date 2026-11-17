@@ -10,8 +10,9 @@ DOCS = os.path.join(ROOT, 'docs')
 
 GROUPS = [
     ('基础', ['01-quick-start.md', '02-interface.md', '03-basics.md']),
-    ('进阶', ['04-advanced.md', '05-ai-assistant.md']),
+    ('进阶', ['04-advanced.md', '05-ai-assistant.md', '09-interactive.md']),
     ('运维与开发', ['06-deployment.md', '07-faq.md', '08-developer.md', 'api-reference.md']),
+    ('互动与格式规范', ['script-api.md', 'ai-script-guide.md', 'uwv-format.md']),
 ]
 
 CSS = '''

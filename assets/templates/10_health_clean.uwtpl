@@ -263,6 +263,98 @@
      }
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#E6F0FA",
+    "c2": "#DCE8F5",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "专业 · 严谨",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "专业 · 严谨",
+      "font": "Noto Sans SC",
+      "size": 92,
+      "weight": 800,
+      "color": "#0F766E",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#0E7490"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#E6F0FA",
+    "c2": "#DCE8F5",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "关爱 · 守护",
+     "x": 420,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "关爱 · 守护",
+      "font": "Noto Sans SC",
+      "size": 92,
+      "weight": 800,
+      "color": "#0F766E",
+      "letter_spacing": 6,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#0E7490"
+     },
+     "role": "title"
+    }
+   ]
   }
  }
 }

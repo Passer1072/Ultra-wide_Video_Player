@@ -30,6 +30,9 @@ struct UwWindow {
     void *redraw_user;
     bool in_size_move;
     int min_w, min_h;
+    bool fullscreen;               /* borderless over a monitor */
+    bool has_placement;            /* placement saved when fullscreen was entered */
+    WINDOWPLACEMENT placement;
 };
 
 static const wchar_t *k_class = L"UltraWallWindow";
@@ -70,6 +73,7 @@ static LRESULT nc_hit_test(UwWindow *w, HWND h, LPARAM lp) {
     ScreenToClient(h, &pt);
     RECT rc;
     GetClientRect(h, &rc);
+    if (w->fullscreen) return HTCLIENT;      /* no resize borders, no caption while fullscreen */
     if (!IsZoomed(h)) {
         int b = MulDiv(6, (int)window_dpi(h), 96);
         bool l = pt.x < b, r = pt.x >= rc.right - b, t = pt.y < b, bo = pt.y >= rc.bottom - b;
@@ -284,12 +288,30 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SETCURSOR:
         if (LOWORD(lp) == HTCLIENT) {
             if (w->cursor_hidden) { SetCursor(NULL); return TRUE; }
-            static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW };
+            static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW, IDC_NO };
             int c = UW_CLAMP(w->cursor, 0, (int)UW_ARRAY_COUNT(ids) - 1);
             SetCursor(LoadCursorW(NULL, ids[c]));
             return TRUE;
         }
         break;
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP:
+    case WM_POINTERCAPTURECHANGED: {
+        if (!w->desc.touch) break;
+        UINT32 pid = GET_POINTERID_WPARAM(wp);
+        POINTER_INPUT_TYPE pt = PT_POINTER;
+        if (!GetPointerType(pid, &pt) || (pt != PT_TOUCH && pt != PT_PEN)) break;     /* the mouse stays a mouse */
+        POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (msg != WM_POINTERCAPTURECHANGED) ScreenToClient(h, &p);
+        e.type = UW_EV_TOUCH;
+        e.key = (int)pid;
+        e.button = msg == WM_POINTERDOWN ? 0 : msg == WM_POINTERUPDATE ? 1 : msg == WM_POINTERUP ? 2 : 3;
+        e.x = (f32)p.x;
+        e.y = (f32)p.y;
+        push(w, &e);
+        return 0;                               /* handled: no emulated mouse messages for this contact */
+    }
     case WM_DROPFILES: {
         HDROP drop = (HDROP)wp;
         UINT n = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0);
@@ -365,6 +387,7 @@ UwWindow *uw_window_create(const UwWindowDesc *d) {
         y = wa.top + ((wa.bottom - wa.top) - hh) / 2;
     }
     wchar_t *title = uw_utf8_to_wide(d->title ? d->title : UW_APP_NAME);
+    w->fullscreen = d->borderless;
     w->hwnd = CreateWindowExW(ex, k_class, title, style, x, y, ww, hh, NULL, NULL, GetModuleHandleW(NULL), w);
     uw_free(title);
     if (!w->hwnd) { uw_free(w); return NULL; }
@@ -442,7 +465,7 @@ void uw_window_set_cursor(UwWindow *w, int cursor) {
     POINT p;
     GetCursorPos(&p);
     if (WindowFromPoint(p) == w->hwnd) {
-        static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW };
+        static const LPCWSTR ids[] = { IDC_ARROW, IDC_IBEAM, IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL, IDC_WAIT, IDC_SIZENWSE, IDC_SIZENESW, IDC_NO };
         int c = UW_CLAMP(cursor, 0, (int)UW_ARRAY_COUNT(ids) - 1);
         if (!w->cursor_hidden) SetCursor(LoadCursorW(NULL, ids[c]));
     }
@@ -454,7 +477,65 @@ void uw_window_set_rect(UwWindow *w, int x, int y, int ww, int hh, bool borderle
     style |= borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
     SetWindowLongPtrW(w->hwnd, GWL_STYLE, style | WS_VISIBLE);
     w->desc.borderless = borderless;
+    w->fullscreen = borderless;
     SetWindowPos(w->hwnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, x, y, ww, hh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+void uw_window_get_rect(UwWindow *w, int *x, int *y, int *ww, int *hh) {
+    RECT r;
+    GetWindowRect(w->hwnd, &r);
+    *x = r.left; *y = r.top; *ww = r.right - r.left; *hh = r.bottom - r.top;
+}
+
+static void fill_monitor(HMONITOR hm, UwMonitor *m);
+
+bool uw_window_monitor(UwWindow *w, UwMonitor *out) {
+    HMONITOR hm = MonitorFromWindow(w->hwnd, MONITOR_DEFAULTTONEAREST);
+    if (!hm) return false;
+    fill_monitor(hm, out);
+    return out->w > 0;
+}
+
+bool uw_window_is_fullscreen(UwWindow *w) { return w->fullscreen; }
+
+void uw_window_enter_fullscreen(UwWindow *w, const UwMonitor *m, bool topmost) {
+    UwMonitor cur;
+    if (!m) { if (!uw_window_monitor(w, &cur)) return; m = &cur; }
+    if (!w->fullscreen) {
+        w->placement.length = sizeof w->placement;
+        w->has_placement = GetWindowPlacement(w->hwnd, &w->placement) != 0;
+    }
+    LONG_PTR style = GetWindowLongPtrW(w->hwnd, GWL_STYLE);
+    style &= ~(LONG_PTR)(WS_POPUP | WS_OVERLAPPEDWINDOW | WS_MAXIMIZE);
+    SetWindowLongPtrW(w->hwnd, GWL_STYLE, style | WS_POPUP | WS_VISIBLE);
+    w->fullscreen = true;
+    w->desc.borderless = true;
+    SetWindowPos(w->hwnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, m->x, m->y, m->w, m->h, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    SetForegroundWindow(w->hwnd);
+}
+
+void uw_window_exit_fullscreen(UwWindow *w, const int *fallback) {
+    if (!w->fullscreen) return;
+    LONG_PTR style = GetWindowLongPtrW(w->hwnd, GWL_STYLE);
+    style &= ~(LONG_PTR)(WS_POPUP | WS_OVERLAPPEDWINDOW);
+    SetWindowLongPtrW(w->hwnd, GWL_STYLE, style | WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    w->fullscreen = false;
+    w->desc.borderless = false;
+    if (w->has_placement) {
+        SetWindowPos(w->hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+        SetWindowPlacement(w->hwnd, &w->placement);
+        w->has_placement = false;
+        return;
+    }
+    int x, y, ww, hh;
+    if (fallback) { x = fallback[0]; y = fallback[1]; ww = fallback[2]; hh = fallback[3]; }
+    else {
+        UwMonitor m;
+        if (!uw_window_monitor(w, &m)) return;
+        ww = (int)(m.ww * 0.8); hh = (int)(m.wh * 0.8);
+        x = m.wx + (m.ww - ww) / 2; y = m.wy + (m.wh - hh) / 2;
+    }
+    SetWindowPos(w->hwnd, HWND_NOTOPMOST, x, y, ww, hh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 }
 
 void uw_window_minimize(UwWindow *w) { ShowWindow(w->hwnd, SW_MINIMIZE); }
@@ -504,6 +585,61 @@ char *uw_clipboard_get(void) {
     return out;
 }
 
+char **uw_clipboard_files(void) {
+    if (!IsClipboardFormatAvailable(CF_HDROP) || !OpenClipboard(NULL)) return NULL;
+    char **out = NULL;
+    HDROP h = (HDROP)GetClipboardData(CF_HDROP);
+    if (h) {
+        UINT n = DragQueryFileW(h, 0xFFFFFFFF, NULL, 0);
+        for (UINT i = 0; i < n && i < 64; i++) {
+            wchar_t buf[MAX_PATH * 2];
+            if (DragQueryFileW(h, i, buf, (UINT)UW_ARRAY_COUNT(buf))) uw_vec_push(out, uw_wide_to_utf8(buf));
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+/* CF_DIB / CF_DIBV5: 24 or 32 bit, bottom-up or top-down */
+bool uw_clipboard_image(u8 **rgba, int *w, int *h) {
+    UINT fmt = IsClipboardFormatAvailable(CF_DIBV5) ? CF_DIBV5 : IsClipboardFormatAvailable(CF_DIB) ? CF_DIB : 0;
+    if (!fmt || !OpenClipboard(NULL)) return false;
+    bool ok = false;
+    HANDLE hd = GetClipboardData(fmt);
+    const BITMAPINFOHEADER *bi = hd ? (const BITMAPINFOHEADER *)GlobalLock(hd) : NULL;
+    if (bi) {
+        SIZE_T total = GlobalSize(hd);
+        int W = bi->biWidth, H = bi->biHeight < 0 ? -bi->biHeight : bi->biHeight, bpp = bi->biBitCount;
+        bool bottom_up = bi->biHeight > 0;
+        size_t off = bi->biSize;
+        if (bi->biCompression == BI_BITFIELDS && bi->biSize == sizeof(BITMAPINFOHEADER)) off += 12;
+        if (bpp <= 8) off += (size_t)(bi->biClrUsed ? bi->biClrUsed : (1u << bpp)) * 4;
+        size_t stride = ((size_t)W * bpp + 31) / 32 * 4;
+        if (W > 0 && H > 0 && W <= 16384 && H <= 16384 && (bpp == 24 || bpp == 32) && off + stride * H <= total &&
+            (bi->biCompression == BI_RGB || bi->biCompression == BI_BITFIELDS)) {
+            const u8 *src = (const u8 *)bi + off;
+            u8 *px = (u8 *)uw_alloc((size_t)W * H * 4);
+            bool any_alpha = false;
+            for (int y = 0; y < H; y++) {
+                const u8 *row = src + stride * (size_t)(bottom_up ? H - 1 - y : y);
+                u8 *d = px + (size_t)y * W * 4;
+                for (int x = 0; x < W; x++) {
+                    const u8 *s = row + (size_t)x * (bpp / 8);
+                    d[x * 4 + 0] = s[2]; d[x * 4 + 1] = s[1]; d[x * 4 + 2] = s[0];
+                    d[x * 4 + 3] = bpp == 32 ? s[3] : 255;
+                    if (bpp == 32 && s[3]) any_alpha = true;
+                }
+            }
+            if (bpp == 32 && !any_alpha) for (size_t i = 0; i < (size_t)W * H; i++) px[i * 4 + 3] = 255;   /* alpha unused: opaque */
+            *rgba = px; *w = W; *h = H;
+            ok = true;
+        }
+        GlobalUnlock(hd);
+    }
+    CloseClipboard();
+    return ok;
+}
+
 void uw_clipboard_set(const char *utf8) {
     wchar_t *w = uw_utf8_to_wide(utf8);
     size_t n = (wcslen(w) + 1) * sizeof(wchar_t);
@@ -523,15 +659,11 @@ void uw_clipboard_set(const char *utf8) {
 /* ---- monitors ------------------------------------------------------------------- */
 typedef struct MonCtx { UwMonitor *out; int max, n; } MonCtx;
 
-static BOOL CALLBACK mon_cb(HMONITOR hm, HDC dc, LPRECT r, LPARAM lp) {
-    UW_UNUSED(dc); UW_UNUSED(r);
-    MonCtx *c = (MonCtx *)lp;
-    if (c->n >= c->max) return FALSE;
+static void fill_monitor(HMONITOR hm, UwMonitor *m) {
+    memset(m, 0, sizeof *m);
     MONITORINFOEXW mi = { 0 };
     mi.cbSize = sizeof mi;
-    if (!GetMonitorInfoW(hm, (MONITORINFO *)&mi)) return TRUE;
-    UwMonitor *m = &c->out[c->n++];
-    memset(m, 0, sizeof *m);
+    if (!GetMonitorInfoW(hm, (MONITORINFO *)&mi)) return;
     char *name = uw_wide_to_utf8(mi.szDevice);
     snprintf(m->name, sizeof m->name, "%s", name);
     uw_free(name);
@@ -546,6 +678,15 @@ static BOOL CALLBACK mon_cb(HMONITOR hm, HDC dc, LPRECT r, LPARAM lp) {
     DEVMODEW dm = { 0 };
     dm.dmSize = sizeof dm;
     if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm)) m->refresh = (int)dm.dmDisplayFrequency;
+}
+
+static BOOL CALLBACK mon_cb(HMONITOR hm, HDC dc, LPRECT r, LPARAM lp) {
+    UW_UNUSED(dc); UW_UNUSED(r);
+    MonCtx *c = (MonCtx *)lp;
+    if (c->n >= c->max) return FALSE;
+    UwMonitor m;
+    fill_monitor(hm, &m);
+    if (m.w > 0) c->out[c->n++] = m;
     return TRUE;
 }
 

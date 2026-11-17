@@ -15,7 +15,7 @@
   { "cmd": "list_layers", "args": { "wall": "left" } },
   { "cmd": "save_as_preset", "args": { "kind": "effect", "wall": "left", "name": "测试左墙背景动效" } },
   { "cmd": "save_as_preset", "args": { "kind": "textstyle", "name": "缺图层" }, "expect_fail": true },
-  { "cmd": "save_as_preset", "args": { "kind": "effect", "wall": "right", "name": "右墙不是动效" }, "expect_fail": true },
+  { "cmd": "save_as_preset", "args": { "kind": "effect", "wall": "center", "name": "中墙不是动效" }, "expect_fail": true },
   { "cmd": "generate_background", "args": { "name": "测试光束背景", "effect": "rays", "colors": ["#FDE68A", "#F59E0B", "#FFFFFF", "#0B0B12"], "time": 4, "width": 1280, "height": 720, "apply_to": ["bar_left"] } },
   { "cmd": "generate_background", "args": { "name": "坏", "effect": "nope" }, "expect_fail": true },
   { "cmd": "bake_background", "args": { "wall": "left", "name": "测试烘焙左墙", "apply_to": ["right"] } },

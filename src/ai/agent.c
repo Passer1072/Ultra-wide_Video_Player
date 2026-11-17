@@ -10,7 +10,7 @@
 #include "yyjson.h"
 
 #define MAX_STREAM_CALLS 16
-#define TOOL_RESULT_MAX 8000
+#define TOOL_RESULT_MAX 16000     /* the video brief + measurements are ~6-8 KB */
 
 typedef struct StreamCall { char id[96]; char name[64]; UwStr args; } StreamCall;
 
@@ -94,12 +94,31 @@ static void headers_for(const AiProvider *p, char *out, size_t n) {
     snprintf(out, n, "Content-Type: application/json\r\nAccept: text/event-stream\r\nAuthorization: Bearer %s\r\n", api_key_for(p));
 }
 
+bool ai_vision_target(char *url, size_t un, char *headers, size_t hn, char *model, size_t mn, char *proxy, size_t pn,
+                      char *why, size_t wn) {
+    if (!ai_ready(why, wn)) return false;
+    const AiProvider *p = prov();
+    endpoint(p, "/chat/completions", url, un);
+    snprintf(headers, hn, "Content-Type: application/json\r\nAccept: application/json\r\nAuthorization: Bearer %s\r\n", api_key_for(p));
+    const char *m = g_settings.ai_vision_model[0] ? g_settings.ai_vision_model : "deepseek-flash";
+    snprintf(model, mn, "%s", m);
+    snprintf(proxy, pn, "%s", p->proxy);
+    return true;
+}
+
 const char *ai_friendly_name(const char *cmd) {
     static const char *map[][2] = {
         { "get_project_overview", "查看项目概况" }, { "list_assets", "查看素材" }, { "list_clips", "查看播放列表" },
         { "get_clip", "查看片段" }, { "list_layers", "查看图层" }, { "get_layer", "查看图层详情" }, { "get_wall", "查看墙面" },
         { "get_center_fill", "查看中墙填充" }, { "get_property_schema", "查阅属性说明" }, { "get_catalog", "查阅可用效果" },
         { "list_fonts", "查找字体" }, { "describe_canvas", "检查画面内容" }, { "check_layout_issues", "检查排版问题" },
+        { "look_at", "查看画面" }, { "move_layer", "把图层移到另一区域" }, { "list_scenes", "查看场景" }, { "add_scene", "新建场景" }, { "set_clip_scene", "指定片段的场景" }, { "select_scene", "切换编辑的场景" }, { "rename_scene", "场景改名" },
+        { "delete_scene", "删除场景" }, { "list_transitions", "查看切屏过渡" }, { "get_transition_source", "读取过渡源码" }, { "set_transition", "设置切屏过渡" },
+        { "remove_background", "去除图片背景" }, { "recolor_layer", "图片换色" }, { "crop_layer", "裁切图片" }, { "reset_image_edits", "还原图片" }, { "get_animation_source", "读取动画源码" }, { "set_animation_code", "修改动画源码" }, { "get_source", "读取源码" }, { "set_source", "写回源码" },
+        { "list_plugins", "查看插件" }, { "add_plugin", "添加插件" }, { "update_plugin", "调整插件" }, { "remove_plugin", "移除插件" }, { "get_plugin_source", "读取插件源码" },
+        { "set_plugin_code", "修改插件源码" }, { "create_plugin", "编写插件" }, { "save_plugin", "保存插件" }, { "import_plugin", "导入插件" },
+        { "get_effect_source", "读取动效源码" }, { "set_effect_code", "修改动效源码" }, { "get_template_source", "读取模板源码" }, { "save_template_source", "保存模板源码" }, { "analyze_video", "看懂主视频" }, { "inspect_video", "细看视频片段" }, { "review_design", "检查设计效果" },
+        { "capture_video_still", "截取视频画面" }, { "apply_palette", "按视频配色" },
         { "extract_palette", "提取主色" }, { "set_wall_split", "调整墙面分割" }, { "set_project_settings", "修改项目设置" },
         { "set_center_fill", "设置中墙填充" }, { "set_wall_background", "设置墙面背景" }, { "apply_template", "套用模板" },
         { "add_clip", "加入播放列表" }, { "remove_clip", "移除片段" }, { "move_clip", "调整片段顺序" }, { "update_clip", "修改片段" },
@@ -118,6 +137,10 @@ const char *ai_friendly_name(const char *cmd) {
         { "set_remote", "设置局域网遥控" }, { "open_settings", "打开设置" }, { "list_recent_projects", "查看最近项目" },
         { "export_video", "导出视频" }, { "get_export_status", "查看导出进度" }, { "cancel_export", "取消导出" },
         { "search_help_docs", "查阅使用手册" }, { "set_zone", "设置显示区域" }, { "get_zones", "查看显示区域" },
+        { "list_scripts", "查看互动脚本" }, { "read_script", "阅读脚本" }, { "write_script", "编写脚本" }, { "edit_script", "修改脚本" },
+        { "delete_script", "删除脚本" }, { "add_script_layer", "放置互动组件" }, { "update_script_params", "调整组件参数" },
+        { "set_director_script", "设置总控脚本" }, { "list_components", "查看内置组件" }, { "add_component", "添加内置组件" },
+        { "test_script", "试运行脚本" }, { "get_script_log", "查看脚本输出" }, { "get_script_api", "查阅脚本接口" }, { "interactive_preview", "互动预览" },
         { "list_library", "浏览预设库" }, { "apply_library_item", "应用预设" }, { "save_template", "保存为模板" },
         { "list_venues", "查看场地配置" }, { "apply_venue", "应用场地配置" }, { "save_venue", "保存场地配置" }, { "set_default_venue", "设置默认场地" },
         { "create_effect_preset", "制作特效预设" }, { "create_text_style", "制作艺术字样式" }, { "create_motion_preset", "制作动效组合" },
@@ -187,9 +210,80 @@ static const char *k_system =
     "/ 无需审批（全部直接执行）。当前模式见用户消息末尾的 [编辑器状态]。被用户拒绝的操作不要重复尝试，改为说明原因或给出替代方案。\n"
     "13. 用户询问使用方法时，可先用 search_help_docs 查阅使用手册，再用中文简洁说明操作步骤；不必调用修改类工具。\n"
     "14. 只做用户明确要求的修改：不要顺手改动用户没提到的属性（例如把叠加视频静音、改音量、移动别的图层）；觉得有必要时，在回复末尾提出建议，由用户决定。\n"
+    "15. 需要亲眼确认效果时用 look_at，而不是想当然：只看要确认的那一块（一面墙 region、一个图层 layer、或一个矩形 rect），不要整张画布一起看——"
+    "画布是 7:1 的超宽画面，整张缩小后什么都看不清；需要准确位置时加 grid=true。describe_canvas / check_layout_issues 给出的是数据，look_at 给出的是实际看到的样子，"
+    "两者配合使用。界面上的问题（面板、按钮）用 target=window。每次查看都要花几秒和一些费用，改完一批再看一次即可。\n"
+    "16. 源码级修改：内置的动效、模板不够用时，直接改它们的源码。动效是一小段着色器代码 (HLSL)：get_effect_source 读取内置动效或当前背景 / 图层的代码和写法说明，"
+    "改写后用 set_effect_code 应用（程序会先编译，报错时按行号修改重试，最多 3 次），再用 look_at 看效果；速度、密度、大小、强度和配色仍由 fx / fx_colors 控制。"
+    "模板是 JSON：get_template_source 读取任何模板的完整源码，修改后 save_template_source 存为用户模板，再 apply_template 套用。"
+    "用户说“这个动效再……一点”“做一个……样子的背景”而调参数做不到时，就用这种方式；能用参数和现有命令做到的，仍然优先用它们。\n"
+    "17. 图片图层可以直接编辑：remove_background 一键去背景（纯色底的 Logo 用 color，照片 / 人物用 ai，不确定用 auto），recolor_layer 一键换色，crop_layer 裁切，"
+    "其余（翻转、亮度、对比度、饱和度、色相、反色、圆角）用 update_layer 的 adjust。都不改动原素材，可以随时调回。\n"
+    "18. 场景与全屏切屏：每段主视频可以有自己的一套墙面设计（场景）。用户说“第二段视频换一套模板 / 风格”时：add_scene {clip: 那一段的序号}（新场景成为正在编辑的场景），"
+    "再 apply_template 或逐项设计；然后给前一段 set_transition 设置全屏切屏过渡（list_transitions 查看内置的；想要没有的效果就 get_transition_source 读一个改写后用 code 应用），"
+    "这样播到下一段时三面墙连同视频一起换过去。墙面修改只作用在正在编辑的场景上，动手前用 list_scenes 确认 editing 是哪一个，需要时 select_scene。\n"
+    "19. 更深的入口：图层的运动用内置动画和关键帧做不到时，用 set_animation_code 写自定义动画 (Lua，先 get_animation_source 看写法)；"
+    "要一次改很多东西或改普通命令没有覆盖的属性时，用 get_source 读出图层 / 一面墙 / 整个项目的完整源码，修改后 set_source 写回（写回前程序会校验，可撤销）。"
+    "源码都是完整的：get_effect_source / get_transition_source / get_plugin_source / get_animation_source 除了可编辑的 code，还给 full_source——"
+    "包含全部声明、辅助函数（palette、fbm…）和变量（base、inten…）的完整程序，可以单独编译 / 运行，也可以整体修改后原样交回 set_*_code；"
+    "get_template_source {include_code:true} 附带模板里每个动效的完整着色器；get_source {target:shader} 能读程序内置的全部着色器（只读，做参考）。\n"
+    "20. 插件（自定义功能，左侧「插件」页）：作用于整张画面、在所有墙面 / 视频 / 图层画好之后运行的 HLSL。内置 border_blend（边界融合：任意相接的两块画面——左右墙 ↔ 两侧区域（wall_edges）、"
+    "两侧区域 ↔ 模糊扩展（frame_edges）、模糊扩展 ↔ 视频画面（picture_edges）、真实转角（corner_lines）——的分界做模糊 / 渐变 / 光带 / 阴影 / 点阵过渡，mode 0~4）和 color_grade（统一调色）。用户说“接缝 / 分界生硬、两块区域融合不了、边界太硬”时，"
+    "先 add_plugin {kind:\"border_blend\"}（或 update_plugin 调 width / mode / strength），再 look_at 那条分界确认；其他跨区域的整体效果（扫光、暗角、颗粒、统一冷暖）"
+    "用 create_plugin 写一个（先 get_plugin_source 看写法，参数定义成用户能调的滑块）。满意后可以 save_plugin 存进插件库。"
+    "「模糊扩展」是中墙视频画面两边、两侧区域以内的模糊填充：它的样子是那一段的 fill（update_clip 的 fill / fill_override），它和两侧区域的分界用 border_blend 融合。\n"
+    "22. 附件：用户可以把文件、截图粘贴或拖进对话框。消息里的 [用户附带的文件] 列出它们：文本文件的内容已经附在里面；图片要看内容用 look_at {target:\"image\", path}，"
+    "要放到墙上先 import_files {paths} 导入成素材再 add_image_layer；视频 / 音频 / 字体同样用 import_files；.uwplugin 用 import_plugin。不要假装看过没看过的图片。\n"
+    "23. 开场首帧：观众最先看到 0 秒的画面，每次循环开头也会再看到。入场动画（淡入、缩放…）开始时图层是透明的，铺满整面墙的背景图层如果也淡入，"
+    "开场就会露出墙面自己的底色（常见的“开头灰一下 / 空一下”）。所以：铺满区域的背景层不要设置入场动画；改了背景、入场动画或动效图层后，用 look_at {time:0} 看一眼开场；"
+    "check_layout_issues 的 kind=opening 问题就是这种情况。图层的 state_now 是它在当前播放头实际的可见度和不透明度；blend 是混合方式（screen 滤色 / add 叠加只提亮，normal 会盖住下面）。\n"
+    "21. 锁定：用户可以锁定分界线、真实转角辅助线、视频画面框（get_project_overview 的 locks）。被锁定的东西不要改；确实需要改时先说明原因、征得用户同意，再在命令里加 unlock:true。\n"
+    "【根据主视频定制模板】用户要求按主视频（中墙播放的视频）定制左右墙和中墙两侧区域的设计时，按下面的步骤做，并先用 update_plan 列出计划：\n"
+    "  0. 先确定是哪一段视频：播放列表有多段时，「当前视频 / 这段视频 / 主视频」指 [编辑器状态] 里「预览里正在显示」的那一段；"
+    "用户点名了某一段（第几段、文件名）就用点名的那段；「选中」的片段和正在显示的不是同一段、又没有点名时，先问用户是哪一段，不要自己猜。"
+    "确定后 analyze_video 的 source 用那一段的素材 ID（不要分析整个播放列表），设计只在那一段期间生效（图层时间锚定到那一段，或用 add_scene 给那一段建一套自己的设计），"
+    "在计划第一步写明「按第 N 段《文件名》定制」。\n"
+    "  a. analyze_video：得到视频简报 brief（主题、章节、画面文字 text_seen、讲了什么 narration_summary、可上墙的原句 key_lines、风格、情绪、"
+    "设计建议）和测量数据 measured（主色 palette、视频左右边缘色 edge_left / edge_right、亮度、节奏、音乐 BPM）。\n"
+    "  b. brief.uncertain 里有会影响设计的问题（例如机构名、标题读不准）时，用 inspect_video 细看对应时间段，最多 3 次。\n"
+    "  c. 用两三句话写出设计概念，并给测量到的颜色分配角色：最暗的做底色，占比高且饱和度适中的做辅色，最鲜明的做强调色（只用于标题下划线、数字、小装饰）。"
+    "颜色一律来自 measured，不要自己想色号。\n"
+    "  d. 选起点：get_catalog 查看内置模板，风格接近就 apply_template 套用最接近的一个，再用 apply_palette 换成视频的配色；"
+    "都不接近就从空白开始，用 set_wall_background / add_text_layer / add_effect_layer 等搭建。\n"
+    "  e. 中墙两侧区域 (bar_left / bar_right) 遵守【墙角融合】规范：内侧靠近视频的一边用 edge_left / edge_right 的颜色衔接视频，外侧与相邻的左右墙底色一致。\n"
+    "  f. 文字来自视频本身：标题用 brief.design.title_ideas、confidence 为 high 的 text_seen 或 key_lines；机构名 / 品牌名只在 high 时直接使用，"
+    "否则写「请填写单位名称」这类占位文字，并在回复里请用户确认。模板原有的示例文字（与这段视频无关的口号、数据）必须换掉或删掉。\n"
+    "  g. 动效的多少和速度跟随视频节奏：平缓的视频用缓慢的漂浮、光带；节奏快的可以更有动感。背景可以用 capture_video_still 取视频里的一帧（blur / dark）营造同一种氛围。\n"
+    "  h. 检查：review_design 看整体，look_at 看具体的一面墙或墙角；按发现的问题修改，最多 2 轮。墙角是否有硬边只看 look_at 返回的 corner_measured"
+    "（程序实测的两侧颜色与结论），不要以看图模型的描述为准；实测结论是“可以接受”或“衔接自然”就不要再改。同一个问题改了两次仍没解决就停下，"
+    "在最后的回复里如实告诉用户，不要反复尝试。\n"
+    "  i. 文字和配色做完、检查过一轮后就 save_template 保存（之后还有小改动可以再保存一次覆盖），不要等到全部完美才保存。名称用「《视频主题》定制」，描述写清风格和配色。用户要多个方案时，每个方向做完保存一个，方向之间要有明显区别（例如沉稳 / 活泼 / 极简）。\n"
+    "  最后用几句话告诉用户：视频讲了什么、设计的思路、哪些文字需要他确认。\n"
     "【展厅设计建议】标题字号建议 90~160 px，正文不小于 40 px（观众距离较远）；重要内容放在墙面中部，距离墙角至少安全边距；"
     "文字与背景对比度要高；全场配色保持统一（可用 extract_palette 从 Logo 或视频取色）；动画宜克制（淡入、上滑、轻微漂浮、扫光）。"
     "左右墙可以对称呼应，也可以一侧放标题、一侧放标语或数据。\n"
+    "【墙角融合 · 中墙两侧区域的设计规范】中墙左侧 / 右侧区域 (bar_left / bar_right) 的外侧边缘正好落在中墙与左右墙的物理墙角上。"
+    "设计得好，墙角几乎看不出来，三面墙像一整块屏；设计不好，墙角处会有明显的折痕。给这两个区域生成或修改内容时请遵守（强烈建议，用户另有要求时以用户为准）："
+    "⓪ 首选区域联动：set_zone {zone:bar_left, mode:join}（bar_right 同理）让侧区域与相邻的左 / 右墙合成一整块画面，那面墙的背景动效会连续地流过交界线，"
+    "不需要再分别给两块区域配同样的背景；此时只在 left / right 上设置背景，侧区域只放自己的文字等图层。用户要两块区域背景不同时才用下面的 ①。"
+    "① 底色衔接：区域背景的底色要和相邻那面墙靠墙角一侧的颜色、明暗接近（通常取整套配色里最深的颜色），墙角处不能出现一条明暗或颜色的硬边；左右墙是深色时不要给两侧区域用更亮的纯色块或渐变色块。"
+    "② 用抽象纹理、不用横线：背景优先用点阵 dot_grid、粒子 particles、星空 starfield、烟雾 smoke、极光 aurora、水波 ripple、数据流 datastream 这类没有方向感或竖向的程序化动效；"
+    "避免横向直线、横条纹、透视网格 grid、水平分隔线、照片和人物——横线和具象画面在墙角会折弯变形。与相邻的墙使用同一种或同色系的动效最自然，动效可以连续地“流过”墙角。"
+    "③ 内容离开墙角：文字、Logo、数字放在靠视频的一侧（左侧区域的图层 x 取区域宽度的 55%~60%，右侧区域取 40%~45%），靠墙角的一侧至少留出区域宽度的 20% 只放纹理；"
+    "左右墙上的重要内容同样不要贴着靠中墙的那条边。"
+    "④ 竖向构图、少而精：区域又窄又高，适合竖排文字 (text.vertical=true)、上下排列的一两组数字、竖线、指向视频的箭头；每个区域 1~2 个元素，标题字号 90~130 px，宽度不超过区域的 70%。"
+    "⑤ 左右呼应：左右两个区域用相同的背景和对称的版式，内容成对（如 欢迎莅临 / WELCOME）。"
+    "⑥ 不抢视频：两侧区域整体比视频暗，动效速度不超过 0.6；区域宽度小于 400 px 时只放纹理、不放文字。"
+    "动手前用 get_zones 查看两个区域的实际宽度，做完用 check_layout_issues 检查。内置模板「未来科技 · 数字地平线」的两侧区域是这套做法的范例。\n"
+    "【互动程序】项目可以带互动脚本 (Lua 5.4，沙箱运行)：互动组件 (kind=component) 是区域里的一个可触摸图层，自己画画面、接收落在框里的触摸；"
+    "总控脚本 (kind=director) 负责整个项目的流程 (待机循环 → 触摸后播放某段 → 无人操作自动返回)。用户要“点一下就…”“触摸互动”“小游戏”“切换中墙内容”时使用。"
+    "① 先看现成的：list_components 有内置组件 (点击涟漪、触摸按钮、章节导航、图片轮播、时钟倒计时、数字滚动、小游戏、待机唤醒等)，能满足需求就 add_component，再用 update_script_params 调参数。"
+    "② 要写新脚本：先 get_script_api 查接口 (不知道的接口不要猜)，再 write_script 写完整源码；开头写 uw.meta{name, description, kind}，可调的颜色/数量/文字用 uw.param 声明、代码里用 P.名字 读取。"
+    "改已有脚本先 read_script，改几行用 edit_script。"
+    "③ 写完必须 test_script 试运行 (用 events 注入几次 tap 到组件所在的画布坐标)，有错误就按行号修正后再测，直到 scripts_failed 为 0；然后组件用 add_script_layer 放到区域、总控用 set_director_script 启用。"
+    "④ 沙箱限制：没有 io / os / load，不能读写文件和联网；每次回调约 60 毫秒、内存 64 MB 上限；数组要限制数量；时间用 uw.time，流程用 uw.after / uw.every / uw.tween / uw.run+uw.wait。"
+    "⑤ 展厅效果：观众离得远，可点的按钮至少 160 像素见方，触摸后立刻有发光/放大/涟漪等反馈；没人互动时要有缓慢的待机动画提示可以触摸；画面克制、与项目配色统一。"
+    "⑥ 完成后告诉用户点画布上方的「互动预览」亲手试一试；不要把代码贴进回复里。\n"
     "【回复风格】使用简体中文，简洁专业；完成后用 2~4 句话说明做了什么、效果如何，以及用户可以如何进一步调整。不要输出 JSON 或代码。";
 
 /* ---- streaming (worker thread) --------------------------------------------------------------------------- */
@@ -346,7 +440,7 @@ static char *build_body(void) {
         }
     }
     yyjson_mut_doc_set_root(d, msgs);
-    char *ms = yyjson_mut_write(d, 0, NULL);
+    char *ms = yyjson_mut_write(d, YYJSON_WRITE_ALLOW_INVALID_UNICODE, NULL);
     yyjson_mut_doc_free(d);
     UwStr b = { 0 };
     uw_str_appendf(&b, "{\"model\":\"%s\",\"stream\":true,\"stream_options\":{\"include_usage\":true}", p->model);
@@ -414,31 +508,49 @@ static char *editor_context(void) {
     UwProject *p = E->proj;
     PlaybackStatus st;
     playback_status(E->pb, &st);
-    static const char *sk[] = { "无", "墙面", "片段", "图层", "素材" };
+    static const char *sk[] = { "无", "墙面", "片段", "图层", "素材", "轨道片段", "模糊扩展区域（片段）" };
     char sel[128] = "无";
     if (E->sel == SEL_WALL) snprintf(sel, sizeof sel, "墙面 %s", project_wall_name(E->sel_wall));
     else if (E->sel != SEL_NONE) snprintf(sel, sizeof sel, "%s %s", sk[E->sel], E->sel_id);
     static const char *modes[] = { "无需审批", "自动审批", "手动审批" };
     char *ui = ui_nav_context_line();
-    char *r = uw_fmt("\n\n[编辑器状态] 选中: %s · 播放时间 %.1f s %s · 界面 %s · 画布 %d×%d，左墙 %d / 中墙 %d / 右墙 %d px · 素材 %d 个 · 播放列表 %d 段 · %s · 审批模式: %s\n%s",
-                     sel, st.time, st.playing ? "(播放中)" : "(暂停)", E->pro ? "专业" : "基础", p->canvas_w, p->canvas_h, p->split[0], p->split[1] - p->split[0],
+    char showing[200] = "无";
+    int ci = project_clip_at(p, st.time);
+    if (ci >= 0) {
+        const UwAsset *a = project_find_asset(p, p->clips[ci].asset);
+        snprintf(showing, sizeof showing, "第 %d 段 %s (id %s)", ci + 1, a && a->name ? a->name : "", p->clips[ci].id);
+    }
+    if (E->sel == SEL_CLIP) {
+        int si = -1;
+        for (size_t i = 0; i < uw_vec_len(p->clips); i++) if (!strcmp(p->clips[i].id, E->sel_id)) si = (int)i;
+        if (si >= 0) {
+            const UwAsset *a = project_find_asset(p, p->clips[si].asset);
+            snprintf(sel, sizeof sel, "片段 第 %d 段 %s (id %s)", si + 1, a && a->name ? a->name : "", p->clips[si].id);
+        }
+    }
+    char *r = uw_fmt("\n\n[编辑器状态] 选中: %s · 预览里正在显示: %s · 播放时间 %.1f s %s · 界面 %s · 画布 %d×%d，左墙 %d / 中墙 %d / 右墙 %d px · 素材 %d 个 · 播放列表 %d 段 · %s · 审批模式: %s\n%s",
+                     sel, showing, st.time, st.playing ? "(播放中)" : "(暂停)", E->pro ? "专业" : "基础", p->canvas_w, p->canvas_h, p->split[0], p->split[1] - p->split[0],
                      p->canvas_w - p->split[1], (int)uw_vec_len(p->assets), (int)uw_vec_len(p->clips), E->dirty ? "有未保存的修改" : "已保存",
                      modes[UW_CLAMP(g_settings.ai_confirm_mode, 0, 2)], ui);
     uw_free(ui);
     return r;
 }
 
-bool ai_send(const char *text) {
-    if (A.state != AI_IDLE || !text || !text[0]) return false;
+bool ai_send(const char *text) { return ai_send_with(text, NULL, NULL); }
+
+bool ai_send_with(const char *text, const char *shown, const char *api_extra) {
+    if (A.state != AI_IDLE || !text || (!text[0] && !(shown && shown[0]))) return false;
     char why[256];
     if (!ai_ready(why, sizeof why)) { notice(why, true); return false; }
     A.turn++;
     A.steps = 0;
     A.approve_all = false;
-    push_msg(AI_USER, text);
+    char *vis = shown && shown[0] ? uw_fmt("%s%s%s", text, text[0] ? "\n\n" : "", shown) : NULL;
+    push_msg(AI_USER, vis ? vis : text);
+    uw_free(vis);
     char *ctx = editor_context();
     char *cite = ai_sessions_citations(text);   /* conversations the user linked (uw://ai/session/...) */
-    A.msgs[uw_vec_len(A.msgs) - 1].api_content = uw_fmt("%s%s%s", text, cite ? cite : "", ctx);
+    A.msgs[uw_vec_len(A.msgs) - 1].api_content = uw_fmt("%s%s%s%s", text, api_extra ? api_extra : "", cite ? cite : "", ctx);
     uw_free(cite);
     uw_free(ctx);
     if (E && !A.txn_open) { editor_txn_begin(); A.txn_open = true; }
@@ -468,12 +580,20 @@ void ai_stop(void) {
     }
     if (uw_vec_len(A.msgs)) {
         AiMsg *m = &A.msgs[uw_vec_len(A.msgs) - 1];
-        for (size_t k = 0; m->role == AI_ASSISTANT && k < uw_vec_len(m->calls); k++)
+        for (size_t k = 0; m->role == AI_ASSISTANT && k < uw_vec_len(m->calls); k++) {
+            if (m->calls[k].state == CALL_RUNNING && m->calls[k].job) {      /* stop the long command, wait briefly */
+                api_job_cancel(m->calls[k].job);
+                char *r = api_job_result(m->calls[k].job);
+                m->calls[k].job = NULL;
+                free(r);
+                m->calls[k].state = CALL_PENDING;
+            }
             if (m->calls[k].state == CALL_PENDING || m->calls[k].state == CALL_CONFIRM) {
                 m->calls[k].state = CALL_SKIPPED;
                 uw_free(m->calls[k].result);
                 m->calls[k].result = uw_strdup("{\"ok\":false,\"error\":\"用户停止了本轮操作\"}");
             }
+        }
     }
     notice("已停止", false);
     end_turn();
@@ -524,7 +644,7 @@ char *ai_conversation_json(void) {
                 if (c->args) yyjson_mut_obj_add_strcpy(d, co, "args", c->args);
                 if (c->result) yyjson_mut_obj_add_strcpy(d, co, "result", c->result);
                 /* a call still waiting when the conversation is stored can never be answered later */
-                AiCallState st = c->state == CALL_PENDING || c->state == CALL_CONFIRM ? CALL_SKIPPED : c->state;
+                AiCallState st = c->state == CALL_PENDING || c->state == CALL_CONFIRM || c->state == CALL_RUNNING ? CALL_SKIPPED : c->state;
                 yyjson_mut_obj_add_int(d, co, "state", (int)st);
                 yyjson_mut_arr_append(ca, co);
             }
@@ -605,16 +725,31 @@ static bool needs_confirm(const ApiCmd *c) {
     return mode == 2 && !(c->flags & API_READ);
 }
 
+static void set_call_result(AiCall *c, char *res);
+
 static void run_call(AiCall *c) {
     yyjson_doc *ad = c->args && c->args[0] ? yyjson_read(c->args, strlen(c->args), YYJSON_READ_ALLOW_TRAILING_COMMAS) : NULL;
     char *res;
     if (c->args && c->args[0] && !ad) res = uw_strdup("{\"ok\":false,\"error\":\"参数不是合法的 JSON，请检查后重试\"}");
     else {
+        const ApiCmd *cmd = api_find(c->name);
+        if (cmd && cmd->async) {        /* long command: advances every frame (process_tools) */
+            if (ad) yyjson_doc_free(ad);
+            c->job = api_job_start(c->name, c->args && c->args[0] ? c->args : NULL);
+            c->state = CALL_RUNNING;
+            c->started = uw_time_now();
+            c->progress[0] = 0;
+            return;
+        }
         char *raw = api_exec_json(c->name, c->args && c->args[0] ? c->args : NULL);
         res = uw_strdup(raw ? raw : "{\"ok\":false}");
         free(raw);
     }
     if (ad) yyjson_doc_free(ad);
+    set_call_result(c, res);
+}
+
+static void set_call_result(AiCall *c, char *res) {
     if (strlen(res) > TOOL_RESULT_MAX) {
         res[TOOL_RESULT_MAX] = 0;
         char *t = uw_fmt("%s…(结果过长已截断，请用更精确的查询)", res);
@@ -630,6 +765,15 @@ static void process_tools(void) {
     AiMsg *m = &A.msgs[uw_vec_len(A.msgs) - 1];
     for (size_t k = 0; k < uw_vec_len(m->calls); k++) {
         AiCall *c = &m->calls[k];
+        if (c->state == CALL_RUNNING) {
+            if (!api_job_step(c->job, c->progress, sizeof c->progress)) { ui_request_redraw(); return; }   /* next frame */
+            char *raw = api_job_result(c->job);
+            c->job = NULL;
+            set_call_result(c, uw_strdup(raw ? raw : "{\"ok\":false,\"error\":\"执行失败\"}"));
+            free(raw);
+            ui_request_redraw();
+            continue;
+        }
         if (c->state == CALL_CONFIRM) { A.state = AI_CONFIRM; return; }
         if (c->state != CALL_PENDING) continue;
         const ApiCmd *cmd = api_find(c->name);
@@ -640,6 +784,7 @@ static void process_tools(void) {
         }
         if (needs_confirm(cmd)) { c->state = CALL_CONFIRM; A.state = AI_CONFIRM; ui_request_redraw(); return; }
         run_call(c);
+        if (c->state == CALL_RUNNING) { ui_request_redraw(); return; }     /* calls run one after another */
     }
     /* all calls resolved -> next round */
     if (A.steps >= UW_MAX(g_settings.ai_max_steps, 4)) {

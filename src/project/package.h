@@ -33,6 +33,10 @@ UwProject  *package_load_project(UwPackage *pk, char *err, size_t errn);
 bool        package_save(const char *path, UwProject *proj, UwPackage *src, bool compact, PackageProgress cb, void *user,
                          char *err, size_t errn);
 
+/* After a successful package_save: a warning for the user ("" = none), e.g. assets saved without data because their
+   files are gone. A missing file never fails the whole save. */
+const char *package_save_warning(void);
+
 /* Register a package as the global asset source for media/layers. */
 void        package_set_asset_source(UwPackage *pk);
 

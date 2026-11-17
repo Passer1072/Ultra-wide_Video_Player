@@ -1,0 +1,17 @@
+[
+  { "cmd": "set_zone", "args": { "zone": "left", "mode": "join" }, "expect_fail": true },
+  { "cmd": "set_zone", "args": { "zone": "left", "mode": "video_blur" } },
+  { "cmd": "set_zone", "args": { "zone": "bar_left", "mode": "join" }, "expect_fail": true },
+  { "cmd": "set_zone", "args": { "zone": "left", "mode": "custom" } },
+  { "cmd": "set_wall_background", "args": { "wall": "left", "background": { "type": "effect", "effect": "waves" } } },
+  { "cmd": "set_zone", "args": { "zone": "bar_left", "mode": "join" } },
+  { "cmd": "get_zones", "args": {} },
+  { "cmd": "add_text_layer", "args": { "wall": "bar_left", "text": "联动区域上的文字" } },
+  { "cmd": "set_zone", "args": { "zone": "bar_left", "mode": "custom" } },
+  { "cmd": "set_zone", "args": { "zone": "bar_left", "mode": "join" } },
+  { "cmd": "set_wall_split", "args": { "corners": [2200, 5480] } },
+  { "cmd": "set_wall_split", "args": { "corners": [5000, 3000] }, "expect_fail": true },
+  { "cmd": "set_wall_split", "args": { "corner_correction": { "enabled": true, "eye_distance": 0.6, "left": { "strength": 1.2, "range_center": 500 } } } },
+  { "cmd": "set_wall_split", "args": { "corners": [0, 0] } },
+  { "cmd": "get_zones", "args": {} }
+]

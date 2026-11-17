@@ -1,0 +1,313 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "理想生活 · 臻品人居",
+ "category": "高端奢华",
+ "description": "香槟米色的浅色背景，深棕衬线标题与细金线，安静克制；两侧区域是同色渐变和竖排短句，适合地产、家居、酒店、文旅度假。",
+ "palette": [
+  "#F3E9DA",
+  "#C9A35B",
+  "#8A6A3F",
+  "#3F2E1E"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_sand.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 320,
+     "w": 190,
+     "h": 190,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0,
+     "role": "logo"
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 570,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.3,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "理想生活",
+      "font": "Noto Sans SC",
+      "size": 130,
+      "weight": 700,
+      "color": "#3F2E1E",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#8A6A3F"
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "金线",
+     "x": 960,
+     "y": 680,
+     "w": 160,
+     "h": 4,
+     "shape_color": "#C9A35B",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 770,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "The Art of Living",
+      "font": "Playfair Display",
+      "size": 50,
+      "weight": 700,
+      "color": "#8A6A3F",
+      "letter_spacing": 4,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_sand.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.3,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "一处院落 · 半城山水",
+      "font": "Noto Sans SC",
+      "size": 96,
+      "weight": 700,
+      "color": "#3F2E1E",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#8A6A3F"
+     },
+     "role": "subtitle"
+    },
+    {
+     "type": "text",
+     "name": "与自然为邻，以匠心筑家",
+     "x": 960,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.7,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "与自然为邻，以匠心筑家",
+      "font": "Noto Sans SC",
+      "size": 46,
+      "weight": 500,
+      "color": "#6B5640",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F1E6D4",
+    "c2": "#E8DAC3",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "宁静",
+     "x": 540,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "宁静",
+      "font": "ZCOOL XiaoWei",
+      "size": 110,
+      "weight": 400,
+      "color": "#3F2E1E",
+      "letter_spacing": 30,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "金线",
+     "x": 540,
+     "y": 760,
+     "w": 4,
+     "h": 150,
+     "shape_color": "#C9A35B",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 2.0,
+     "opacity": 1.0
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F1E6D4",
+    "c2": "#E8DAC3",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "致远",
+     "x": 420,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.9,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "致远",
+      "font": "ZCOOL XiaoWei",
+      "size": 110,
+      "weight": 400,
+      "color": "#3F2E1E",
+      "letter_spacing": 30,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "金线",
+     "x": 420,
+     "y": 760,
+     "w": 4,
+     "h": 150,
+     "shape_color": "#C9A35B",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 2.3,
+     "opacity": 1.0
+    }
+   ]
+  }
+ }
+}

@@ -15,6 +15,8 @@ typedef struct UwVenue {
     int  split[2];
     int  safe_margin;
     int  bar_width;          /* 0 = auto */
+    int  corner[2];          /* true wall corners (canvas x); 0 = at the split */
+    UwWarp warp;             /* corner correction */
     char note[256];
 } UwVenue;
 

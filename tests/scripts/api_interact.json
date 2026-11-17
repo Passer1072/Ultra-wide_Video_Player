@@ -1,0 +1,23 @@
+[
+  { "cmd": "list_scripts" },
+  { "cmd": "list_components" },
+  { "cmd": "get_script_api" },
+  { "cmd": "get_script_api", "args": { "topic": "video" } },
+  { "cmd": "get_script_api", "args": { "topic": "nope" }, "expect_fail": true },
+  { "cmd": "add_component", "args": { "component": "ripple.lua", "wall": "left", "params": { "color": "#FFB020" } } },
+  { "cmd": "add_component", "args": { "component": "no_such_component.lua" }, "expect_fail": true },
+  { "cmd": "write_script", "args": { "name": "亮星", "code": "uw.meta{ name = \"亮星\", kind = \"component\" }\nuw.param{ name = \"color\", type = \"color\", default = \"#FFFFFF\", label = \"颜色\" }\nlocal s = {}\nfunction on_tap(e)\n    s[#s + 1] = { x = e.x, y = e.y, t = uw.time }\n    print(\"star\", math.floor(e.x), math.floor(e.y))\nend\nfunction draw(g)\n    for i = #s, 1, -1 do\n        local k = uw.time - s[i].t\n        if k > 1 then table.remove(s, i) else g.circle(s[i].x, s[i].y, 20 + 80 * k, P.color) end\n    end\nend\n" } },
+  { "cmd": "add_script_layer", "args": { "script": "亮星", "wall": "right", "width": 800, "height": 600, "params": { "color": "#00FFAA", "bogus": 1 } } },
+  { "cmd": "add_script_layer", "args": { "script": "nope", "wall": "right" }, "expect_fail": true },
+  { "cmd": "edit_script", "args": { "script": "亮星", "find": "20 + 80 * k", "replace": "30 + 120 * k" } },
+  { "cmd": "edit_script", "args": { "script": "亮星", "find": "does not exist", "replace": "x" }, "expect_fail": true },
+  { "cmd": "write_script", "args": { "name": "坏脚本", "code": "function draw(g)\n    g.rect(0, 0, 10, 10\nend\n" } },
+  { "cmd": "read_script", "args": { "script": "坏脚本", "line_numbers": true } },
+  { "cmd": "write_script", "args": { "name": "总控", "code": "uw.meta{ name = \"总控\", kind = \"director\" }\nuw.param{ name = \"x\", type = \"number\", default = 0 }\nfunction init() print(\"director up\") end\nfunction on_tap(e) print(\"director tap\", math.floor(e.x), math.floor(e.y)) end\n" } },
+  { "cmd": "set_director_script", "args": { "script": "总控", "enabled": true } },
+  { "cmd": "update_script_params", "args": { "script": "总控", "params": { "x": 1 } } },
+  { "cmd": "test_script", "args": { "seconds": 1.0, "events": "0.3,tap,960,540;0.5,tap,6700,540;0.6,tap,3840,100" } },
+  { "cmd": "get_script_log", "args": { "count": 12 } },
+  { "cmd": "delete_script", "args": { "script": "坏脚本" } },
+  { "cmd": "list_scripts" }
+]

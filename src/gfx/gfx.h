@@ -26,6 +26,8 @@ typedef enum GfxPixelShader {
     GFX_PS_SHADOW,       /* soft rectangular drop shadow                        */
     GFX_PS_FX,           /* procedural wall effects                             */
     GFX_PS_AMBIENT,      /* ambient light extension                             */
+    GFX_PS_WARP,         /* canvas -> output with corner correction             */
+    GFX_PS_XFADE,        /* whole-screen transition between two canvases        */
     GFX_PS_COUNT
 } GfxPixelShader;
 
@@ -152,6 +154,9 @@ void gfx_params_rect(GfxParams *p, f32 x, f32 y, f32 w, f32 h);
 void gfx_params_uv(GfxParams *p, f32 u0, f32 v0, f32 u1, f32 v1);
 void gfx_params_color(GfxParams *p, UwColor c);
 
+/* the same quad with a pixel shader of the caller's (custom effects) */
+void gfx_draw_custom(ID3D11PixelShader *ps, GfxBlend blend, GfxSampler samp,
+                     ID3D11ShaderResourceView *const *srvs, int nsrv, const GfxParams *p);
 void gfx_draw(GfxPixelShader ps, GfxBlend blend, GfxSampler samp,
               ID3D11ShaderResourceView *const *srvs, int nsrv, const GfxParams *p);
 

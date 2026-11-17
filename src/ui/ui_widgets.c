@@ -945,7 +945,7 @@ bool ui_tabs(const char *id, int *active, const char *const *labels, const char 
             f32 sel = ui_anim(tid.id, 2, *active == i ? 1.0f : 0.0f, 22.0f);
             UwColor fg = ui_mix(ui_mix(g_theme.text3, g_theme.text2, s.hover_t), g_theme.text, sel);
             bool compact = n >= 4;   /* many tabs: drop icons and tighten padding so labels fit narrow panels */
-            CLAY({ .id = tid, .layout = { .sizing = { CLAY_SIZING_FIT(0), CLAY_SIZING_GROW(0) }, .padding = compact ? UI_PAD(7, 7, 0, 0) : UI_PAD(10, 10, 0, 0),
+            CLAY({ .id = tid, .layout = { .sizing = { CLAY_SIZING_FIT(0), CLAY_SIZING_GROW(0) }, .padding = n >= 5 ? UI_PAD(4, 4, 0, 0) : compact ? UI_PAD(7, 7, 0, 0) : UI_PAD(10, 10, 0, 0),
                                           .childGap = FS(6), .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } } }) {
                 if (icons && icons[i] && !compact) ui_icon(icons[i], 14, fg);
                 ui_text(labels[i], sel > 0.5f ? FONT_SEMIBOLD : FONT_MEDIUM, UI_FS_LABEL, fg);
@@ -1051,7 +1051,24 @@ void ui_prop_begin(const char *label) {
     Clay__ConfigureOpenElement(d);
 }
 
+/* help for the property row that follows: a (?) at the end of the row */
+static const char *g_prop_help;
+static u64 g_prop_help_frame;
+static int g_prop_help_seq;
+void ui_prop_help(const char *text) {
+    if (g_prop_help_frame != ui__frame()) { g_prop_help_frame = ui__frame(); g_prop_help_seq = 0; }
+    g_prop_help = text && text[0] ? ui_fmt("%s", text) : NULL;
+}
+static void prop_help_emit(void) {
+    if (!g_prop_help || g_prop_help_frame != ui__frame()) { g_prop_help = NULL; return; }
+    const char *t = g_prop_help;
+    g_prop_help = NULL;
+    ui_help(ui_fmt("##ph%u-%d", uw_hash_str(t), g_prop_help_seq++), t);
+}
+void ui_prop_help_flush(void) { prop_help_emit(); }
+
 void ui_prop_end(void) {
+    prop_help_emit();
     Clay__CloseElement();
     Clay__CloseElement();
 }
@@ -1092,4 +1109,410 @@ void ui_kbd(const char *keys) {
            .border = { ui_col(g_theme.border_strong), { 1, 1, 1, 1, 0 } } }) {
         ui_text(keys, FONT_MEDIUM, 11, g_theme.text2);
     }
+}
+
+/* ---- code editor -------------------------------------------------------------------------------------------- */
+/* One code editor is on screen at a time (the script dialog); its line table and text snapshot are module state. */
+#define CODE_MAX_LINES 20000
+typedef struct CodeData {
+    char *text;              /* snapshot drawn this frame (owned) */
+    int textcap;
+    int len, nlines;
+    int starts[CODE_MAX_LINES + 1];
+    bool focused;
+    int cursor, anchor;
+    f32 sx, sy;              /* copies of the scroll for drawing */
+    int style, px;
+    f32 lh, gutter;
+    int err_line;
+} CodeData;
+static CodeData g_cd;
+static int g_code_style = -1;
+typedef struct CodeSnap { char *text; int cursor; } CodeSnap;
+static struct { u32 id; CodeSnap hist[64]; int n, pos; f64 t_last; } g_cu;
+
+static int code_style(void) {
+    if (g_code_style < 0) {
+        const char *p = "C:\\Windows\\Fonts\\consola.ttf";
+        g_code_style = uw_file_exists(p) ? font_style_for_file(p, 400) : FONT_REGULAR;
+        if (g_code_style < 0) g_code_style = FONT_REGULAR;
+    }
+    return g_code_style;
+}
+
+static void code_lines(CodeData *d, const char *buf) {
+    d->len = (int)strlen(buf);
+    d->nlines = 1;
+    d->starts[0] = 0;
+    for (int i = 0; i < d->len && d->nlines < CODE_MAX_LINES; i++) if (buf[i] == '\n') d->starts[d->nlines++] = i + 1;
+}
+static int code_line_len(const CodeData *d, int i) {
+    int s = d->starts[i], e = i + 1 < d->nlines ? d->starts[i + 1] - 1 : d->len;
+    return UW_MAX(e - s, 0);
+}
+static int code_line_of(const CodeData *d, int idx) {
+    int lo = 0, hi = d->nlines - 1;
+    while (lo < hi) { int mid = (lo + hi + 1) / 2; if (d->starts[mid] <= idx) lo = mid; else hi = mid - 1; }
+    return lo;
+}
+/* the text the line table was built from */
+static const char *g_code_src;
+static int code_nav(void *u, int idx, int dir) {
+    CodeData *d = (CodeData *)u;
+    const char *t = g_code_src;
+    int li = code_line_of(d, idx);
+    if (dir == -100) {                       /* Home: first non-blank, then column 0 */
+        int s = d->starts[li], k = s, e = s + code_line_len(d, li);
+        while (k < e && (t[k] == ' ' || t[k] == '\t')) k++;
+        return idx == k ? s : k;
+    }
+    if (dir == 100) return d->starts[li] + code_line_len(d, li);
+    int nl = li + dir;
+    if (dir == -1000 || dir == 1000) nl = li + (dir < 0 ? -1 : 1) * UW_MAX(1, (int)(ui_dp(300) / d->lh));
+    if (nl < 0) return 0;
+    if (nl >= d->nlines) return d->len;
+    f32 x = font_x_of(d->style, d->px, t + d->starts[li], code_line_len(d, li), idx - d->starts[li], 0);
+    return d->starts[nl] + font_hit_index(d->style, d->px, t + d->starts[nl], code_line_len(d, nl), x, 0);
+}
+
+static bool code_word_in(const char *s, int n, const char *const *list, size_t cnt) {
+    for (size_t i = 0; i < cnt; i++) if ((int)strlen(list[i]) == n && !memcmp(list[i], s, (size_t)n)) return true;
+    return false;
+}
+static const char *const k_lua_kw[] = { "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+                                        "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while" };
+static const char *const k_lua_bi[] = { "uw", "g", "self", "P", "print", "math", "string", "table", "utf8", "coroutine", "pairs", "ipairs",
+                                        "tostring", "tonumber", "type", "select", "pcall", "xpcall", "error", "assert", "setmetatable",
+                                        "getmetatable", "rawget", "rawset", "next", "unpack", "require",
+                                        "init", "update", "draw", "on_pointer", "on_tap", "on_key", "on_event", "on_video" };
+
+/* Scans one line for the comment / long-string state at its end. state: 0 code, 1 inside --[[ ]], 2 inside [[ ]] */
+static int code_scan_state(const char *s, int n, int state) {
+    for (int k = 0; k < n; k++) {
+        if (state) { if (k + 1 < n && s[k] == ']' && s[k + 1] == ']') { state = 0; k++; } continue; }
+        if (s[k] == '-' && k + 1 < n && s[k + 1] == '-') {
+            if (k + 3 < n && s[k + 2] == '[' && s[k + 3] == '[') { state = 1; k += 3; continue; }
+            break;
+        }
+        if (s[k] == '[' && k + 1 < n && s[k + 1] == '[') { state = 2; k++; continue; }
+        if (s[k] == '"' || s[k] == '\'') { char q = s[k]; k++; while (k < n && s[k] != q) { if (s[k] == '\\') k++; k++; } }
+    }
+    return state;
+}
+
+static void code_draw_line(const CodeData *d, const char *s, int n, f32 x, f32 base, int *state) {
+    bool dark = g_theme.dark;
+    UwColor c_kw = dark ? uw_hex(0xC586C0, 1) : uw_hex(0xAF00DB, 1), c_bi = dark ? uw_hex(0x4FC1FF, 1) : uw_hex(0x0070C1, 1);
+    UwColor c_str = dark ? uw_hex(0xCE9178, 1) : uw_hex(0xA31515, 1), c_com = dark ? uw_hex(0x6A9955, 1) : uw_hex(0x008000, 1);
+    UwColor c_num = dark ? uw_hex(0xB5CEA8, 1) : uw_hex(0x098658, 1), c_txt = g_theme.text;
+    UwColor c_pun = ui_alpha(g_theme.text, 0.75f);
+    int i = 0;
+    while (i < n) {
+        int j = i + 1;
+        UwColor c = c_txt;
+        unsigned char ch = (unsigned char)s[i];
+        if (*state) {
+            j = n;
+            for (int k = i; k + 1 < n; k++) if (s[k] == ']' && s[k + 1] == ']') { j = k + 2; break; }
+            c = *state == 1 ? c_com : c_str;
+            if (j < n || (j == n && n >= 2 && s[n - 2] == ']' && s[n - 1] == ']')) *state = 0;
+        } else if (ch == '-' && i + 1 < n && s[i + 1] == '-') {
+            c = c_com;
+            if (i + 3 < n && s[i + 2] == '[' && s[i + 3] == '[') { *state = 1; j = i + 4; }
+            else j = n;
+        } else if (ch == '[' && i + 1 < n && s[i + 1] == '[') {
+            *state = 2; j = i + 2; c = c_str;
+        } else if (ch == '"' || ch == '\'') {
+            j = i + 1;
+            while (j < n && s[j] != (char)ch) { if (s[j] == '\\') j++; j++; }
+            j = UW_MIN(j + 1, n);
+            c = c_str;
+        } else if (isdigit(ch) || (ch == '.' && i + 1 < n && isdigit((unsigned char)s[i + 1]))) {
+            while (j < n && (isalnum((unsigned char)s[j]) || s[j] == '.')) j++;
+            c = c_num;
+        } else if (isalpha(ch) || ch == '_') {
+            while (j < n && (isalnum((unsigned char)s[j]) || s[j] == '_')) j++;
+            if (code_word_in(s + i, j - i, k_lua_kw, UW_ARRAY_COUNT(k_lua_kw))) c = c_kw;
+            else if (code_word_in(s + i, j - i, k_lua_bi, UW_ARRAY_COUNT(k_lua_bi))) c = c_bi;
+        } else if (ch >= 0x80) {
+            while (j < n && ((unsigned char)s[j] >= 0x80)) j++;
+        } else {
+            while (j < n && ispunct((unsigned char)s[j]) && s[j] != '"' && s[j] != '\'' && s[j] != '-' && s[j] != '[' && s[j] != '_') j++;
+            c = (ch == ' ' || ch == '\t') ? c_txt : c_pun;
+        }
+        if (j > n) j = n;
+        x += uidraw_text(x, base, d->style, d->px, s + i, j - i, c, 0);
+        i = j;
+    }
+}
+
+static void code_draw(UwRect r, void *u) {
+    CodeData *d = (CodeData *)u;
+    const char *t = d->text;
+    if (!t) return;
+    uidraw_push_scissor(r);
+    uidraw_rect((UwRect){ r.x, r.y, d->gutter, r.h }, ui_alpha(g_theme.panel3, 0.55f), ui_radius(0));
+    f32 asc = font_ascent(d->style, d->px);
+    f32 pad_y = ui_dp(4);
+    int first = UW_MAX((int)((d->sy - pad_y) / d->lh), 0), last = UW_MIN((int)((d->sy + r.h) / d->lh) + 1, d->nlines - 1);
+    int state = 0;
+    for (int i = 0; i < first; i++) state = code_scan_state(t + d->starts[i], code_line_len(d, i), state);
+    int sa = UW_MIN(d->anchor, d->cursor), sb = UW_MAX(d->anchor, d->cursor);
+    f32 tx = r.x + d->gutter + ui_dp(8) - d->sx;
+    int cur_line = code_line_of(d, d->cursor);
+    UwRect text_clip = { r.x + d->gutter + ui_dp(2), r.y, r.w - d->gutter - ui_dp(2), r.h };
+    for (int i = first; i <= last; i++) {
+        f32 y = r.y + pad_y + i * d->lh - d->sy;
+        int s0 = d->starts[i], n = code_line_len(d, i);
+        if (d->err_line == i + 1) uidraw_rect((UwRect){ r.x, y, r.w, d->lh }, ui_alpha(g_theme.danger, 0.20f), ui_radius(0));
+        else if (d->focused && i == cur_line && sa == sb) uidraw_rect((UwRect){ r.x + d->gutter, y, r.w - d->gutter, d->lh }, ui_alpha(g_theme.text, 0.045f), ui_radius(0));
+        char num[16];
+        int nl = snprintf(num, sizeof num, "%d", i + 1);
+        f32 nw = font_measure(d->style, d->px, num, nl, 0);
+        UwColor nc = d->err_line == i + 1 ? g_theme.danger : (d->focused && i == cur_line ? g_theme.text2 : g_theme.text3);
+        uidraw_text(r.x + d->gutter - ui_dp(8) - nw, y + (d->lh - font_line_height(d->style, d->px)) * 0.5f + asc, d->style, d->px, num, nl, nc, 0);
+        uidraw_push_scissor(text_clip);
+        if (d->focused && sa != sb && sb > s0 && sa <= s0 + n) {
+            int a = UW_MAX(sa, s0), b = UW_MIN(sb, s0 + n);
+            f32 xa = font_x_of(d->style, d->px, t + s0, n, a - s0, 0), xb = font_x_of(d->style, d->px, t + s0, n, b - s0, 0);
+            if (sb > s0 + n) xb += ui_dp(6);
+            uidraw_rect((UwRect){ tx + xa, y, xb - xa, d->lh }, g_theme.selection, ui_radius(2));
+        }
+        code_draw_line(d, t + s0, n, tx, y + (d->lh - font_line_height(d->style, d->px)) * 0.5f + asc, &state);
+        uidraw_pop_scissor();
+    }
+    if (d->focused) {
+        f32 cx = font_x_of(d->style, d->px, t + d->starts[cur_line], code_line_len(d, cur_line), d->cursor - d->starts[cur_line], 0);
+        f32 cy = r.y + pad_y + cur_line * d->lh - d->sy;
+        if (tx + cx >= text_clip.x - 1 && fmod(ui_time() - g_ts.blink0, 1.06) < 0.6)
+            uidraw_rect((UwRect){ roundf(tx + cx), cy, ui_dp(1.5f), d->lh }, g_theme.accent, ui_radius(0));
+        UwWindow *w = ui__window();
+        if (w) uw_window_set_ime_pos(w, tx + cx, cy + d->lh, d->lh);
+        ui_request_redraw();
+    }
+    uidraw_pop_scissor();
+}
+
+static void code_hist_reset(u32 id, const char *buf) {
+    for (int i = 0; i < g_cu.n; i++) uw_free(g_cu.hist[i].text);
+    memset(&g_cu, 0, sizeof g_cu);
+    g_cu.id = id;
+    g_cu.hist[0].text = uw_strdup(buf);
+    g_cu.n = 1;
+}
+
+static void code_hist_push(const char *buf, int cursor, bool merge) {
+    f64 now = ui_time();
+    for (int i = g_cu.pos + 1; i < g_cu.n; i++) uw_free(g_cu.hist[i].text);
+    g_cu.n = g_cu.pos + 1;
+    if (merge && now - g_cu.t_last < 1.0 && g_cu.pos > 0) {   /* typing in a burst: one undo step */
+        uw_free(g_cu.hist[g_cu.pos].text);
+    } else {
+        if (g_cu.n >= 64) { uw_free(g_cu.hist[0].text); memmove(g_cu.hist, g_cu.hist + 1, sizeof g_cu.hist[0] * 63); g_cu.n--; }
+        g_cu.pos = g_cu.n++;
+    }
+    g_cu.hist[g_cu.pos].text = uw_strdup(buf);
+    g_cu.hist[g_cu.pos].cursor = cursor;
+    g_cu.t_last = now;
+}
+
+void ui_code_editor_reset(void) { code_hist_reset(0, ""); }
+
+static void code_delete_sel(char *buf) {
+    if (g_ts.anchor == g_ts.cursor) return;
+    int a = UW_MIN(g_ts.anchor, g_ts.cursor);
+    te_delete_range(buf, g_ts.anchor, g_ts.cursor);
+    g_ts.cursor = g_ts.anchor = a;
+}
+
+bool ui_code_editor(const char *id, char *buf, int cap, int error_line, f32 height_px, bool *save) {
+    Clay_ElementId eid = ui_id(id);
+    Clay_ElementId tid = ui_id(ui_fmt("%s##code", id));
+    UiState s = ui_interact(eid, true);
+    bool focused = ui__focus() == eid.id;
+    if (save) *save = false;
+    CodeData *d = &g_cd;
+    d->style = code_style();
+    d->px = (int)ui_dp(13.5f);
+    d->lh = ceilf(font_line_height(d->style, d->px) * 1.38f);
+    d->err_line = error_line;
+    f32 *sx = ui_anim_slot(eid.id, 3), *sy = ui_anim_slot(eid.id, 4), *last_cursor = ui_anim_slot(eid.id, 5);
+    if (g_cu.id != eid.id) code_hist_reset(eid.id, buf);
+    g_code_src = buf;
+    code_lines(d, buf);
+    char digits[16];
+    int ndig = snprintf(digits, sizeof digits, "%d", UW_MAX(d->nlines, 999));
+    d->gutter = font_measure(d->style, d->px, digits, ndig, 0) + ui_dp(20);
+    UwRect tr = ui_rect_of(tid);
+    f32 text_x0 = tr.x + d->gutter + ui_dp(8);
+    f32 pad_y = ui_dp(4);
+    const UiMouse *m = ui_mouse();
+    bool moved_by_mouse = false;
+    if (s.pressed || (s.active && focused && m->down[0])) {
+        if (s.pressed) { ui__set_focus(eid.id); focused = true; g_ts.id = eid.id; g_ts.blink0 = ui_time(); }
+        int li = UW_CLAMP((int)((m->y - tr.y - pad_y + *sy) / d->lh), 0, d->nlines - 1);
+        int idx = d->starts[li] + font_hit_index(d->style, d->px, buf + d->starts[li], code_line_len(d, li), m->x - text_x0 + *sx, 0);
+        g_ts.cursor = idx;
+        if (s.pressed && !(ui_mods() & UW_MOD_SHIFT)) g_ts.anchor = idx;
+        if (s.double_clicked) {                 /* select the word */
+            int a = idx, b = idx;
+            while (a > 0 && (isalnum((unsigned char)buf[a - 1]) || buf[a - 1] == '_')) a--;
+            while (b < d->len && (isalnum((unsigned char)buf[b]) || buf[b] == '_')) b++;
+            g_ts.anchor = a; g_ts.cursor = b;
+        }
+        moved_by_mouse = true;
+    }
+    if (focused && g_ts.id != eid.id) { g_ts.id = eid.id; g_ts.cursor = g_ts.anchor = 0; }
+    bool changed = false;
+    if (focused) {
+        g_ts.cursor = UW_CLAMP(g_ts.cursor, 0, d->len);
+        g_ts.anchor = UW_CLAMP(g_ts.anchor, 0, d->len);
+        bool ctrl = (ui_mods() & UW_MOD_CTRL) != 0, shift = (ui_mods() & UW_MOD_SHIFT) != 0;
+        bool merge = true;
+        if (ctrl && ui_key_pressed('S')) { ui_consume_key('S'); if (save) *save = true; }
+        if (ctrl && (ui_key_pressed('Z') || ui_key_pressed('Y'))) {
+            bool redo = ui_key_pressed('Y') || shift;
+            ui_consume_key('Z');
+            ui_consume_key('Y');
+            int to = redo ? g_cu.pos + 1 : g_cu.pos - 1;
+            if (to >= 0 && to < g_cu.n) {
+                g_cu.pos = to;
+                snprintf(buf, (size_t)cap, "%s", g_cu.hist[to].text);
+                int c = redo ? g_cu.hist[to].cursor : g_cu.hist[to + 1].cursor;
+                g_ts.cursor = g_ts.anchor = UW_CLAMP(c, 0, (int)strlen(buf));
+                changed = true;
+            }
+            g_cu.t_last = 0;
+        }
+        if (!changed && ui_key_pressed(VK_TAB)) {
+            ui_consume_key(VK_TAB);
+            int la = code_line_of(d, UW_MIN(g_ts.anchor, g_ts.cursor)), lb = code_line_of(d, UW_MAX(g_ts.anchor, g_ts.cursor));
+            if (shift || la != lb) {             /* indent / outdent every selected line */
+                int delta_c = 0, delta_a = 0;
+                for (int li = lb; li >= la; li--) {
+                    int ls = d->starts[li];
+                    if (shift) {
+                        int k = 0;
+                        while (k < 4 && buf[ls + k] == ' ') k++;
+                        if (k) { te_delete_range(buf, ls, ls + k); if (g_ts.cursor > ls) delta_c -= UW_MIN(k, g_ts.cursor - ls); if (g_ts.anchor > ls) delta_a -= UW_MIN(k, g_ts.anchor - ls); }
+                    } else if (te_insert(buf, cap, ls, "    ", 4)) {
+                        if (g_ts.cursor >= ls) delta_c += 4;
+                        if (g_ts.anchor >= ls) delta_a += 4;
+                    }
+                }
+                g_ts.cursor += delta_c;
+                g_ts.anchor += delta_a;
+            } else {
+                code_delete_sel(buf);
+                int col = g_ts.cursor - d->starts[la], k = 4 - col % 4;
+                if (te_insert(buf, cap, g_ts.cursor, "    ", k)) { g_ts.cursor += k; g_ts.anchor = g_ts.cursor; }
+            }
+            changed = true;
+            merge = false;
+        }
+        if (!changed && ui_key_pressed(VK_RETURN)) {
+            ui_consume_key(VK_RETURN);
+            code_delete_sel(buf);
+            code_lines(d, buf);
+            int li = code_line_of(d, g_ts.cursor), ls = d->starts[li];
+            char ins[160];
+            int k = 0;
+            ins[k++] = '\n';
+            for (int p = ls; p < g_ts.cursor && (buf[p] == ' ' || buf[p] == '\t') && k < 120; p++) ins[k++] = buf[p];
+            /* one level deeper after then / do / else / repeat / function(...) / an opening bracket */
+            int e = g_ts.cursor;
+            while (e > ls && (buf[e - 1] == ' ' || buf[e - 1] == '\t')) e--;
+            static const char *const openers[] = { "then", "do", "else", "repeat", "{", "(" };
+            bool open = false;
+            for (size_t o = 0; o < UW_ARRAY_COUNT(openers); o++) {
+                int ol = (int)strlen(openers[o]);
+                if (e - ls >= ol && !memcmp(buf + e - ol, openers[o], (size_t)ol)) {
+                    bool word = isalpha((unsigned char)openers[o][0]);
+                    if (!word || e - ls == ol || !(isalnum((unsigned char)buf[e - ol - 1]) || buf[e - ol - 1] == '_')) open = true;
+                }
+            }
+            if (!open && e > ls && buf[e - 1] == ')')
+                for (int p = ls; p + 8 <= e; p++) if (!memcmp(buf + p, "function", 8)) { open = true; break; }
+            if (open) for (int q = 0; q < 4; q++) ins[k++] = ' ';
+            if (te_insert(buf, cap, g_ts.cursor, ins, k)) { g_ts.cursor += k; g_ts.anchor = g_ts.cursor; changed = true; }
+            merge = false;
+        }
+        if (ui_key_pressed(VK_PRIOR) || ui_key_pressed(VK_NEXT)) {
+            int dir = ui_key_pressed(VK_PRIOR) ? -1000 : 1000;
+            ui_consume_key(VK_PRIOR);
+            ui_consume_key(VK_NEXT);
+            code_lines(d, buf);
+            g_ts.cursor = code_nav(d, g_ts.cursor, dir);
+            if (!shift) g_ts.anchor = g_ts.cursor;
+        }
+        code_lines(d, buf);
+        if (te_keys(buf, cap, true, false, NULL, code_nav, d)) changed = true;
+        focused = ui__focus() == eid.id;
+        if (changed) {
+            code_lines(d, buf);
+            code_hist_push(buf, g_ts.cursor, merge);
+            g_ts.blink0 = ui_time();
+        }
+    }
+    /* scrolling: wheel (Shift = sideways), and keep the caret in view when it moved */
+    f32 view_h = UW_MAX(height_px - ui_dp(2), d->lh);
+    f32 content_h = d->lh * d->nlines + pad_y * 2;
+    if (s.hovered && (m->wheel_y != 0 || m->wheel_x != 0)) {
+        if (ui_mods() & UW_MOD_SHIFT) *sx -= m->wheel_y * ui_dp(80);
+        else *sy -= m->wheel_y * d->lh * 3;
+        *sx -= m->wheel_x * ui_dp(80);
+        ui_consume_wheel();
+    }
+    if (focused && (int)*last_cursor != g_ts.cursor) {
+        int li = code_line_of(d, g_ts.cursor);
+        f32 cy = pad_y + li * d->lh;
+        if (cy < *sy) *sy = cy - (moved_by_mouse ? 0 : d->lh);
+        if (cy + d->lh > *sy + view_h) *sy = cy + d->lh - view_h + (moved_by_mouse ? 0 : d->lh);
+        f32 cx = font_x_of(d->style, d->px, buf + d->starts[li], code_line_len(d, li), g_ts.cursor - d->starts[li], 0);
+        f32 vis_w = tr.w - d->gutter - ui_dp(20);
+        if (vis_w > 0) {
+            if (cx < *sx) *sx = UW_MAX(cx - ui_dp(60), 0.0f);
+            if (cx > *sx + vis_w) *sx = cx - vis_w + ui_dp(60);
+        }
+        *last_cursor = (f32)g_ts.cursor;
+    }
+    *sy = UW_CLAMP(*sy, 0.0f, UW_MAX(0.0f, content_h - view_h));
+    *sx = UW_MAX(*sx, 0.0f);
+    /* snapshot for drawing (the buffer may change before the frame renders) */
+    if (d->textcap < d->len + 1) { d->textcap = d->len + 1024; d->text = uw_realloc(d->text, (size_t)d->textcap); }
+    memcpy(d->text, buf, (size_t)d->len + 1);
+    d->focused = focused;
+    d->cursor = UW_CLAMP(g_ts.cursor, 0, d->len);
+    d->anchor = UW_CLAMP(g_ts.anchor, 0, d->len);
+    d->sx = *sx;
+    d->sy = *sy;
+    f32 ft = ui_anim(eid.id, 2, focused ? 1.0f : 0.0f, 25.0f);
+    UwColor bd = ui_mix(ui_mix(g_theme.border, g_theme.border_strong, s.hover_t), g_theme.accent, ft);
+    CLAY({ .id = eid, .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(height_px) }, .padding = { 1, 1, 1, 1 } },
+           .backgroundColor = ui_col(g_theme.dark ? uw_hex(0x101217, 1) : uw_hex(0xFBFBFC, 1)), .cornerRadius = UI_RADIUS_ALL(UI_RADIUS),
+           .border = { ui_col(bd), { 1, 1, 1, 1, 0 } }, .clip = { .horizontal = true, .vertical = true } }) {
+        ui_custom(tid, (Clay_Sizing){ CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, code_draw, d);
+    }
+    if (s.hovered) ui_set_cursor(1);
+    return changed;
+}
+
+void ui_code_editor_info(int *line, int *col, int *lines) {
+    const CodeData *d = &g_cd;
+    int li = d->nlines ? code_line_of(d, d->cursor) : 0;
+    if (line) *line = li + 1;
+    if (col) *col = d->cursor - (d->nlines ? d->starts[li] : 0) + 1;
+    if (lines) *lines = d->nlines;
+}
+
+void ui_code_editor_goto(const char *id, const char *buf, int line) {
+    /* put the caret at the start of `line` (1-based) and focus the editor */
+    Clay_ElementId eid = ui_id(id);
+    ui__set_focus(eid.id);
+    g_ts.id = eid.id;
+    int idx = 0;
+    const char *t = buf;
+    if (t) for (int l = 1; l < line && t[idx]; idx++) if (t[idx] == '\n') l++;
+    g_ts.cursor = g_ts.anchor = idx;
+    g_ts.blink0 = ui_time();
 }

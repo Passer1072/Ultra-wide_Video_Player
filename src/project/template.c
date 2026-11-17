@@ -89,6 +89,9 @@ static bool read_info(const char *path, UwTemplateInfo *t, bool user) {
     snprintf(t->name, sizeof t->name, "%s", (s = yyjson_get_str(yyjson_obj_get(r, "name"))) ? s : t->id);
     snprintf(t->category, sizeof t->category, "%s", (s = yyjson_get_str(yyjson_obj_get(r, "category"))) ? s : (user ? "我的模板" : "其他"));
     snprintf(t->desc, sizeof t->desc, "%s", (s = yyjson_get_str(yyjson_obj_get(r, "description"))) ? s : "");
+    uw_utf8_cut(t->name);
+    uw_utf8_cut(t->category);
+    uw_utf8_cut(t->desc);
     snprintf(t->path, sizeof t->path, "%s", path);
     t->user = user;
     size_t i, n;
@@ -321,6 +324,7 @@ bool template_apply_file_ex(UwProject *p, const char *path, u32 region_mask, Tpl
         f32 rh = yyjson_is_arr(ref) ? (f32)yyjson_get_num(yyjson_arr_get(ref, 1)) : cur.h;
         f32 sx = rw > 0 && cur.w > 0 ? cur.w / rw : 1, sy = rh > 0 ? cur.h / rh : 1;
         UwWall *wall = &p->walls[w];
+        wall->join = uw_region_is_bar(w) && yyjson_get_bool(yyjson_obj_get(rv, "join"));
         yyjson_val *bg = yyjson_obj_get(rv, "bg");
         if (yyjson_is_obj(bg)) {
             project_defaults_wallbg(&wall->bg);
@@ -502,6 +506,7 @@ bool template_save_from_project(const UwProject *p, const char *name, const char
             if (ar) yyjson_mut_obj_add_strcpy(doc, bg, "asset", ar);
         }
         yyjson_mut_obj_add_val(doc, ro, "bg", bg);
+        if (wall->join && uw_region_is_bar(w)) yyjson_mut_obj_add_bool(doc, ro, "join", true);
         if (yyjson_mut_arr_size(pal) < 4 && w != UW_WALL_CENTER && wall->bg.type != UW_BG_VIDEO_BLUR) {
             char hx[10];
             refl_color_to_hex(wall->bg.type == UW_BG_EFFECT ? wall->bg.fx_colors[0] : wall->bg.c1, hx);
@@ -536,6 +541,90 @@ bool template_save_from_project(const UwProject *p, const char *name, const char
     char *dir = template_user_dir();
     char *path = uw_path_join(dir, fn);
     bool ok = js && uw_write_file(path, js, len);
+    if (!ok) snprintf(err, errn, "写入模板失败");
+    if (out_path) snprintf(out_path, n, "%s", path);
+    free(js);
+    uw_free(path);
+    uw_free(dir);
+    return ok;
+}
+
+bool template_write_source(const char *name, const char *json, size_t len, const char *base_path,
+                           char *out_path, size_t n, char *err, size_t errn) {
+    if (!name || !name[0]) { snprintf(err, errn, "模板名称不能为空"); return false; }
+    yyjson_read_err re;
+    yyjson_doc *sd = yyjson_read_opts((char *)json, len, YYJSON_READ_ALLOW_INVALID_UNICODE, NULL, &re);
+    if (!sd) { snprintf(err, errn, "源码不是合法的 JSON：%s（第 %zu 个字节附近）", re.msg, re.pos); return false; }
+    yyjson_val *sr = yyjson_doc_get_root(sd), *regs = yyjson_obj_get(sr, "regions");
+    if (!yyjson_is_obj(regs) || yyjson_obj_size(regs) == 0) { yyjson_doc_free(sd); snprintf(err, errn, "模板源码需要 regions 对象（left / right / bar_left / bar_right / center）"); return false; }
+    {   /* every region: bg and layers must load */
+        size_t i, m;
+        yyjson_val *k, *rv;
+        yyjson_obj_foreach(regs, i, m, k, rv) {
+            if (refl_enum_parse(ENUM_WALL, UW_REGION_COUNT, yyjson_get_str(k)) < 0) {
+                snprintf(err, errn, "regions 里不认识的区域 %s", yyjson_get_str(k));
+                yyjson_doc_free(sd);
+                return false;
+            }
+            UwWallBg bg = { 0 };
+            char e2[200] = "";
+            yyjson_val *bgv = yyjson_obj_get(rv, "bg");
+            if (bgv && !refl_from_json(&REFL_WALLBG, &bg, bgv, e2, sizeof e2)) {
+                snprintf(err, errn, "%s 的背景：%s", yyjson_get_str(k), e2);
+                yyjson_doc_free(sd);
+                return false;
+            }
+            yyjson_val *ls = yyjson_obj_get(rv, "layers"), *lv;
+            size_t li, ln;
+            yyjson_arr_foreach(ls, li, ln, lv) {
+                const char *ty = yyjson_get_str(yyjson_obj_get(lv, "type"));
+                if (!ty || refl_enum_parse(ENUM_LAYER_TYPE, UW_LAYER_TYPE_COUNT, ty) < 0) {
+                    snprintf(err, errn, "%s 的第 %d 个图层：type 需要 text / image / video / shape / effect / script", yyjson_get_str(k), (int)li + 1);
+                    yyjson_doc_free(sd);
+                    return false;
+                }
+            }
+        }
+    }
+    yyjson_mut_doc *doc = yyjson_doc_mut_copy(sd, NULL);
+    yyjson_doc_free(sd);
+    yyjson_mut_val *r = yyjson_mut_doc_get_root(doc);
+    yyjson_mut_obj_remove_key(r, "format");
+    yyjson_mut_obj_remove_key(r, "version");
+    yyjson_mut_obj_remove_key(r, "name");
+    yyjson_mut_obj_add_str(doc, r, "format", "UltraWall template");
+    yyjson_mut_obj_add_int(doc, r, "version", 1);
+    yyjson_mut_obj_add_strcpy(doc, r, "name", name);
+    if (!yyjson_mut_obj_get(r, "category")) yyjson_mut_obj_add_str(doc, r, "category", "我的模板");
+    /* embedded pictures: placeholders ("(...)") and missing entries come from the base template */
+    yyjson_mut_val *emb = yyjson_mut_obj_get(r, "embedded");
+    if (!yyjson_mut_is_obj(emb)) { yyjson_mut_obj_remove_key(r, "embedded"); emb = yyjson_mut_obj(doc); yyjson_mut_obj_add_val(doc, r, "embedded", emb); }
+    void *bdata = NULL;
+    size_t blen = 0;
+    yyjson_doc *bd = base_path && uw_read_file(base_path, &bdata, &blen) ? yyjson_read((char *)bdata, blen, YYJSON_READ_ALLOW_INVALID_UNICODE) : NULL;
+    yyjson_val *bemb = bd ? yyjson_obj_get(yyjson_doc_get_root(bd), "embedded") : NULL;
+    if (yyjson_is_obj(bemb)) {
+        size_t i, m;
+        yyjson_val *k, *v;
+        yyjson_obj_foreach(bemb, i, m, k, v) {
+            yyjson_mut_val *cur = yyjson_mut_obj_get(emb, yyjson_get_str(k));
+            const char *cs = yyjson_mut_get_str(cur);
+            if (cs && cs[0] != '(') continue;
+            yyjson_mut_obj_remove_key(emb, yyjson_get_str(k));
+            yyjson_mut_obj_add(emb, yyjson_mut_strcpy(doc, yyjson_get_str(k)), yyjson_val_mut_copy(doc, v));
+        }
+    }
+    if (bd) yyjson_doc_free(bd);
+    uw_free(bdata);
+    size_t wl;
+    char *js = yyjson_mut_write(doc, YYJSON_WRITE_ALLOW_INVALID_UNICODE | YYJSON_WRITE_PRETTY, &wl);
+    yyjson_mut_doc_free(doc);
+    char fn[120];
+    sanitize(name, fn, sizeof fn - 8);
+    strcat(fn, ".uwtpl");
+    char *dir = template_user_dir();
+    char *path = uw_path_join(dir, fn);
+    bool ok = js && uw_write_file(path, js, wl);
     if (!ok) snprintf(err, errn, "写入模板失败");
     if (out_path) snprintf(out_path, n, "%s", path);
     free(js);

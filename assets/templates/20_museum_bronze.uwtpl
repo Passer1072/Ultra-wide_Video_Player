@@ -1,0 +1,396 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "文明之光 · 博物典藏",
+ "category": "文旅国风",
+ "description": "深褐底色配金色光束与浮尘，书法感标题和衬线英文；两侧区域是暖色浮尘和竖排题字，适合博物馆、纪念馆、非遗展示。",
+ "palette": [
+  "#C9A35B",
+  "#FBF3DC",
+  "#7C2D12",
+  "#0D0805"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "rays",
+    "fx": [
+     0.25,
+     0.6,
+     0.6,
+     0.7,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#C9A35B",
+     "#FBF3DC",
+     "#0D0805"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "文明之光",
+      "font": "Ma Shan Zheng",
+      "size": 170,
+      "weight": 400,
+      "color": "#FBF3DC",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     },
+     "role": "title"
+    },
+    {
+     "type": "image",
+     "name": "金色分隔线",
+     "asset": "lib:decor/dec_divider_gold.png",
+     "x": 960,
+     "y": 640,
+     "w": 900,
+     "h": 56,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 740,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "典藏千年 · 传承不息",
+      "font": "ZCOOL XiaoWei",
+      "size": 52,
+      "weight": 400,
+      "color": "#EADBB8",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "subtitle"
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 840,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "THE LIGHT OF CIVILIZATION",
+      "font": "Cinzel",
+      "size": 34,
+      "weight": 700,
+      "color": "#FFFFFF8C",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.25,
+     0.5,
+     0.45,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#C9A35B",
+     "#FBF3DC",
+     "#0D0805"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "金色边框",
+     "asset": "lib:decor/dec_frame_gold.png",
+     "x": 960,
+     "y": 540,
+     "w": 1400,
+     "h": 800,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 0.85
+    },
+    {
+     "type": "text",
+     "name": "馆藏精品",
+     "x": 960,
+     "y": 460,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "馆藏精品",
+      "font": "Noto Sans SC",
+      "size": 120,
+      "weight": 700,
+      "color": "#FBF3DC",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     },
+     "role": "title"
+    },
+    {
+     "type": "text",
+     "name": "一器一物 · 皆有来处",
+     "x": 960,
+     "y": 620,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "一器一物 · 皆有来处",
+      "font": "ZCOOL XiaoWei",
+      "size": 50,
+      "weight": 400,
+      "color": "#EADBB8",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     }
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.2,
+     0.5,
+     0.4,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#C9A35B",
+     "#FBF3DC",
+     "#0D0805"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "观古",
+     "x": 540,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "观古",
+      "font": "Ma Shan Zheng",
+      "size": 130,
+      "weight": 400,
+      "color": "#FBF3DC",
+      "letter_spacing": 30,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.2,
+     0.5,
+     0.4,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#C9A35B",
+     "#FBF3DC",
+     "#0D0805"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "知今",
+     "x": 420,
+     "y": 480,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 2.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "知今",
+      "font": "Ma Shan Zheng",
+      "size": 130,
+      "weight": 400,
+      "color": "#FBF3DC",
+      "letter_spacing": 30,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     },
+     "role": "title"
+    },
+    {
+     "type": "image",
+     "name": "印章",
+     "asset": "lib:decor/dec_seal_red.png",
+     "x": 420,
+     "y": 880,
+     "w": 110,
+     "h": 110,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 2.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0
+    }
+   ]
+  }
+ }
+}

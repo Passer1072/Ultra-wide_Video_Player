@@ -2,6 +2,7 @@
 #include "library.h"
 #include "../font/font.h"
 #include "editor_ui.h"
+#include "../ai/agent.h"
 #include "../platform/dialogs.h"
 #include "../project/refl.h"
 
@@ -48,6 +49,7 @@ static bool user_mark(const char *id, bool hover, LibCat cat, const char *key, c
 
 /* ---- small building blocks ------------------------------------------------------------------------------- */
 /* wraps (long Chinese hints are cut off by a single-line text at narrow panel widths) */
+static void help_caption(const char *s) { ui_help(ui_fmt("lib-help-%u", uw_hash_str(s)), s); }
 static void caption(const char *s) { ui_paragraph(ui_fmt("lib-cap-%u", uw_hash_str(s)), s, FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.35f); }
 
 static bool card_begin(Clay_ElementId id, UiState *st, bool selected) {
@@ -275,10 +277,11 @@ void library_panel_header(void) {
     switch (g_cat) {
     case LIB_TEMPLATES:
         tpl_scope_picker("lib-tpl-scope");
+        if (ui_button_sized("lib-aitpl", ICON_SPARKLES, "AI 按主视频定制模板", UI_BTN_ACCENT_SOFT, -1, 30)) ai_panel_custom_template(NULL, NULL, 1);
         if (ui_button_sized("lib-savetpl", ICON_SAVE, "把当前设计存为模板", UI_BTN_SECONDARY, -1, 28)) ui_modal_open("tpl-save");
-        caption("点击即可套用，Ctrl+Z 撤销。换模板时你改过的文字和图片会保留；设为“自定义”或“锁定”的区域不会被改动。");
+        help_caption("点击即可套用，Ctrl+Z 撤销。换模板时你改过的文字和图片会保留；设为“自定义”或“锁定”的区域不会被改动。");
         break;
-    case LIB_EFFECTS: caption("点击设为背景；右键叠加为图层（不替换背景）。"); break;
+    case LIB_EFFECTS: help_caption("点击设为背景；右键叠加为图层（不替换背景）。"); break;
     case LIB_MOTIONS: caption(l ? ui_fmt("应用到图层「%s」", l->name ? l->name : "") : "先选中一个图层，再点击动效"); break;
     case LIB_TEXTSTYLES:
         caption(l && l->type == UW_LAYER_TEXT ? "点击替换选中文字的样式" : ui_fmt("点击在%s添加艺术字", project_wall_name(target())));
@@ -357,6 +360,34 @@ void library_dialogs(void) {
         CLAY({ .id = CLAY_IDI("gal-body", g_gallery_cat), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_modal_fit_h(ui_dp(560), reserved - ui_dp(28 + 14))) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
                                                       .childGap = (uint16_t)ui_dp(10), .padding = UI_PAD(0, 6, 2, 6) },
                .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
+            if (g_gallery_cat == 0) {
+                /* a template made for this very video: the assistant watches the main video and designs around it */
+                static char brand[96], style[96];
+                static int nvar;
+                static const char *counts[] = { "1 个方案", "3 个方案" };
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(14, 14, 12, 12), .childGap = (uint16_t)ui_dp(12),
+                                   .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+                       .backgroundColor = ui_col(g_theme.accent_soft), .cornerRadius = UI_RADIUS_ALL(12),
+                       .border = { ui_cola(g_theme.accent, 0.45f), { 1, 1, 1, 1, 0 } } }) {
+                    ui_icon(ICON_SPARKLES, 22, g_theme.dark ? g_theme.accent_hover : g_theme.accent);
+                    CLAY({ .layout = { .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(2) } }) {
+                        CLAY({ .layout = { .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                            ui_text("为当前主视频定制模板", FONT_SEMIBOLD, UI_FS_TITLE, g_theme.text);
+                            ui_help("gal-ai-help", "AI 助手会看懂中墙的主视频（画面、文字、讲话、配色、节奏），再为左右墙和中墙两侧区域设计一套专属模板并保存到「我的模板」。\n"
+                                                   "大约需要 1~3 分钟，过程中可以随时取消，每一步都能撤销。\n"
+                                                   "隐私：从视频里挑出的十几张画面和讲话的文字稿会发送给你设置的 AI 供应商；声音识别和画面文字识别都在本机完成。");
+                        }
+                        ui_text(uw_vec_len(E->proj->clips) ? "AI 看视频，按它的内容和配色来设计" : "先把主视频加入播放列表", FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+                    }
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) { ui_text_input("gal-ai-brand", brand, sizeof brand, "单位 / 品牌名称（可不填）"); }
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) { ui_text_input("gal-ai-style", style, sizeof style, "风格偏好，如：沉稳大气（可不填）"); }
+                    CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(170)), UI_FIT } } }) { ui_segmented("gal-ai-n", &nvar, counts, NULL, 2); }
+                    if (ui_button_sized("gal-ai-go", ICON_WAND_SPARKLES, "开始定制", UI_BTN_PRIMARY, 0, 32)) {
+                        ai_panel_custom_template(brand, style, nvar ? 3 : 1);
+                        if (uw_vec_len(E->proj->clips)) ui_modal_close();
+                    }
+                }
+            }
             int shown[128], ns = 0;
             for (int i = 0; i < lib->ntemplates; i++)
                 if (g_gallery_cat == 0 || !strcmp(lib->templates[i].category, cats[g_gallery_cat])) shown[ns++] = i;
@@ -402,7 +433,7 @@ void library_dialogs(void) {
                 }
             }
         }
-        caption("模板只替换左右墙、中墙两侧区域（以及模板包含的中墙叠加层）的背景和图层，不影响播放列表。所有模板按「设置 › 场地配置」中的尺寸自动适配。");
+        help_caption("模板只替换左右墙、中墙两侧区域（以及模板包含的中墙叠加层）的背景和图层，不影响播放列表。所有模板按「设置 › 场地配置」中的尺寸自动适配。");
         /* fixed at the bottom */
         ui_modal_footer();
         CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(230)), UI_FIT } } }) { tpl_scope_picker("gal-tpl-scope"); }
@@ -419,7 +450,7 @@ void library_dialogs(void) {
         if (ui_button("gal-folder", ICON_FOLDER_OPEN, "我的模板文件夹", UI_BTN_GHOST)) {
             char *d = template_user_dir();
             wchar_t *w = uw_utf8_to_wide(d);
-            ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+            uw_shell_open(w, NULL);
             uw_free(w);
             uw_free(d);
         }
@@ -428,8 +459,7 @@ void library_dialogs(void) {
         ui_modal_end();
     }
     if (ui_modal_begin("tpl-save", "保存为模板", 520)) {
-        ui_paragraph("tpl-save-hint", "把当前左右墙、中墙两侧区域与中墙叠加层的背景和图层保存为模板。图片会一并打包进模板文件，换电脑后也能使用；视频背景只记录文件位置。",
-                     FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
+        ui_help("tpl-save-hint", "把当前左右墙、中墙两侧区域与中墙叠加层的背景和图层保存为模板。图片会一并打包进模板文件，换电脑后也能使用；视频背景只记录文件位置。");
         ui_prop_begin("模板名称");
         ui_text_input("tpl-name", g_tpl_name, sizeof g_tpl_name, "例如：公司标准迎宾");
         ui_prop_end();

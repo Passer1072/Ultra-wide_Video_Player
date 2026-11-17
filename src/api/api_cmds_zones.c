@@ -54,7 +54,8 @@ static yyjson_mut_val *zones_json(yyjson_mut_doc *d) {
         yyjson_mut_obj_add_str(d, o, "zone", ENUM_WALL[w]);
         yyjson_mut_obj_add_str(d, o, "name", project_wall_name(w));
         yyjson_mut_obj_add_val(d, o, "rect", rect_obj(d, project_wall_rect(p, w)));
-        yyjson_mut_obj_add_str(d, o, "display", project_region_custom(p, w) ? "custom" : "video_blur");
+        yyjson_mut_obj_add_str(d, o, "display", uw_region_is_bar(w) && project_region_joined(p, w) ? "join" : project_region_custom(p, w) ? "custom" : "video_blur");
+        if (!uw_region_is_bar(w) && project_region_joined(p, w)) yyjson_mut_obj_add_bool(d, o, "joined_with_side_area", true);
         const UwWallBg *bg = &p->walls[w].bg;
         yyjson_mut_obj_add_str(d, o, "background", ENUM_BG[bg->type]);
         yyjson_mut_obj_add_int(d, o, "layer_count", (i64)uw_vec_len(p->walls[w].layers));
@@ -71,11 +72,20 @@ static bool cmd_get_zones(ApiCall *c) {
     yyjson_mut_obj_add_val(c->doc, c->out, "zones", zs);
     yyjson_mut_obj_add_int(c->doc, c->out, "bar_width", (i64)lroundf(project_bar_width(p)));
     yyjson_mut_obj_add_bool(c->doc, c->out, "bar_width_auto", p->bar_width <= 0);
+    {
+        yyjson_mut_val *tc = yyjson_mut_arr(c->doc);
+        yyjson_mut_arr_add_int(c->doc, tc, project_corner_x(p, 0));
+        yyjson_mut_arr_add_int(c->doc, tc, project_corner_x(p, 1));
+        yyjson_mut_obj_add_val(c->doc, c->out, "true_corners", tc);
+        yyjson_mut_obj_add_bool(c->doc, c->out, "corner_correction", p->warp.on);
+    }
     yyjson_mut_obj_add_val(c->doc, c->out, "video_window", rect_obj(c->doc, project_video_window(p)));
     yyjson_mut_obj_add_str(c->doc, c->out, "note",
                            "从左到右：左墙 | 中墙左侧区域 | 视频 | 中墙右侧区域 | 右墙。video_blur = 视频模糊延伸 (左右墙显示主视频模糊画面，中墙两侧区域显示中墙模糊填充)；"
-                           "custom = 显示该区域自己的背景 (set_wall_background) 和图层 (add_*_layer 的 wall 参数用 bar_left / bar_right)。"
-                           "任一中墙侧区域为 custom 时，视频会缩放到两侧区域之间的 video_window 内。");
+                           "custom = 显示该区域自己的背景 (set_wall_background) 和图层 (add_*_layer 的 wall 参数用 bar_left / bar_right)；"
+                           "join = 中墙侧区域与相邻的左 / 右墙联动，共用那面墙的背景并连成一整块画面 (背景在 left / right 上设置)。"
+                           "任一中墙侧区域为 custom 时，视频会缩放到两侧区域之间的 video_window 内。"
+                           "true_corners 是墙面真正拐弯的画布 x 位置（不一定等于分界线）：重要的文字和 Logo 要离开它们，横线、照片不要横跨它们。");
     return true;
 }
 
@@ -88,7 +98,15 @@ static bool cmd_set_zone(ApiCall *c) {
     UwWallBg *bg = &p->walls[w].bg;
     bool media = false;
     const char *mode = api_str(c, "mode");
-    if (mode) {
+    if (mode && !strcmp(mode, "join")) {
+        if (!uw_region_is_bar(w)) return api_fail(c, "只有中墙两侧区域 (bar_left / bar_right) 可以设为 join（与相邻的左 / 右墙联动）");
+        UwWallId nb = project_join_wall((UwWallId)w);
+        if (p->walls[project_region_source(p, nb)].bg.type == UW_BG_VIDEO_BLUR)
+            return api_fail(c, "%s现在是视频模糊延伸，无法联动；请先 set_zone {zone:%s, mode:custom} 并设置它的背景", project_wall_name(nb), ENUM_WALL[nb]);
+        p->walls[w].join = true;
+        media = true;
+    } else if (mode) {
+        p->walls[w].join = false;
         if (!strcmp(mode, "video_blur")) {
             if (bg->type != UW_BG_VIDEO_BLUR) { bg->custom_type = bg->type; bg->type = UW_BG_VIDEO_BLUR; media = true; }
         } else if (!strcmp(mode, "custom")) {
@@ -98,7 +116,7 @@ static bool cmd_set_zone(ApiCall *c) {
                 bg->type = t;
                 media = true;
             }
-        } else return api_fail(c, "mode 需要 video_blur / custom");
+        } else return api_fail(c, "mode 需要 video_blur / custom / join");
     }
     if (api_has(c, "blur_mirror")) bg->blur_mirror = api_bool(c, "blur_mirror", true);
     if (api_has(c, "bar_width")) {
@@ -118,7 +136,8 @@ static bool cmd_set_zone(ApiCall *c) {
 #define S(x) x
 static const ApiCmd k_zone_cmds[] = {
     { "get_zones", "画布与墙面", API_READ, "查看四个可自定义显示区域 (左墙、中墙左侧区域、中墙右侧区域、右墙) 的位置、显示方式 (video_blur 视频模糊延伸 / custom 自定义内容)、背景与图层数量，以及视频窗口位置。", NULL, cmd_get_zones },
-    { "set_zone", "画布与墙面", 0, "设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，或 custom 显示自定义背景与图层；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。", S("{\"type\":\"object\",\"properties\":{\"zone\":{\"type\":\"string\",\"enum\":[\"left\",\"right\",\"bar_left\",\"bar_right\"]},\"mode\":{\"type\":\"string\",\"enum\":[\"video_blur\",\"custom\"]},\"blur_mirror\":{\"type\":\"boolean\"},\"bar_width\":{\"type\":\"integer\"}},\"required\":[\"zone\"]}"), cmd_set_zone },
+    { "set_zone", "画布与墙面", 0, "设置显示区域：zone = left / right / bar_left (中墙左侧区域) / bar_right (中墙右侧区域)；mode = video_blur 显示视频模糊延伸，custom 显示自定义背景与图层，join（只用于 bar_left / bar_right）与相邻的左 / 右墙联动："
+      "两块区域合成一整块画面，相邻墙的背景（动效、渐变、图片）连续地画过交界线，墙上的图层也可以伸进来，这是让墙角看不出来的最好办法；blur_mirror 模糊延伸时是否镜像衔接；bar_width 中墙两侧区域宽度 (像素，0 = 自动，即 16:9 视频两侧的空白)。", S("{\"type\":\"object\",\"properties\":{\"zone\":{\"type\":\"string\",\"enum\":[\"left\",\"right\",\"bar_left\",\"bar_right\"]},\"mode\":{\"type\":\"string\",\"enum\":[\"video_blur\",\"custom\",\"join\"]},\"blur_mirror\":{\"type\":\"boolean\"},\"bar_width\":{\"type\":\"integer\"}},\"required\":[\"zone\"]}"), cmd_set_zone },
     { "set_region_mode", "墙面", 0,
       "设置区域对模板的跟随方式：follow 跟随模板 (换模板时换外观，用户改过的文字/图片按角色保留，用户自己加的图层保留) / custom 自定义 (以当前外观为准，换模板不改动它) / "
       "locked 锁定 (换模板和编辑都不改变它)。forget_user_content=true 清除为该区域保留的用户内容。",

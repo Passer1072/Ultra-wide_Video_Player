@@ -1,11 +1,14 @@
 /* Editor layout: title bar toolbar, left panel, centre (canvas + timeline), inspector, status bar. */
 #include "editor_ui.h"
+#include "app_mode.h"
 #include "debug_overlay.h"
 #include "../ui/ui_chrome.h"
 #include "../platform/dialogs.h"
 #include "../media/audio_out.h"
 #include "settings.h"
 #include "library.h"
+#include "venue_adjust.h"
+#include "live_link.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -73,7 +76,7 @@ void editor_open_help(void) {
     if (!uw_file_exists(h)) { ui_toast(UI_TOAST_WARNING, "未找到使用手册（docs\\index.html）"); }
     else {
         wchar_t *w = uw_utf8_to_wide(h);
-        ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+        uw_shell_open(w, NULL);
         uw_free(w);
     }
     uw_free(h);
@@ -95,10 +98,17 @@ static void toolbar(void *u) {
         if (ui_menu_item("mf-import", ICON_IMPORT, "导入素材…", "Ctrl+I", true)) action_import();
         ui_menu_separator();
         if (ui_menu_item("mf-play", ICON_PLAY, "全屏播放", "F5", true)) editor_play_fullscreen();
+        if (ui_menu_item("mf-venue-adjust", ICON_RULER_DIMENSION_LINE, "场地调整（全屏）", "F7", true)) venue_adjust_open();
+        if (ui_menu_item("mf-screen-fx", ICON_LIST_VIDEO, "切屏过渡…", "", true)) screen_fx_dialog_open();
+        if (ui_menu_item("mf-live-link", ICON_CAST, live_link_connected() ? "联调预览（已连接）…" : "联调预览（局域网）…", "", true)) live_link_open_dialog();
         if (ui_menu_item("mf-export", ICON_DOWNLOAD, "导出超宽视频…", "Ctrl+E", true)) editor_export_open();
         ui_menu_separator();
         if (ui_menu_item("mf-settings", ICON_SETTINGS, "设置…", "Ctrl+,", true)) editor_open_settings(0);
         if (ui_menu_item("mf-help", ICON_CIRCLE_HELP, "使用手册", "F1", true)) editor_open_help();
+        ui_menu_separator();
+        /* leaving the editor: the window closes (asking about unsaved changes) and the other mode starts */
+        if (ui_menu_item("mf-player", ICON_MONITOR_PLAY, "切换到播放模式", NULL, true)) { app_switch(APP_PLAYER, E->path); if (E->win) uw_window_close(E->win); }
+        if (ui_menu_item("mf-home", ICON_HOUSE, "返回启动页", NULL, true)) { app_switch(APP_HOME, NULL); if (E->win) uw_window_close(E->win); }
         ui_popup_end();
     }
     if (ui_icon_button("tb-undo", ICON_UNDO_2, "撤销 (Ctrl+Z)", false)) editor_undo();
@@ -117,7 +127,7 @@ static void toolbar(void *u) {
     if (ui_icon_button("tb-export", ICON_DOWNLOAD, editor_export_running() ? "导出中… 点击查看进度" : "导出超宽视频 (Ctrl+E)", editor_export_running())) editor_export_open();
     if (ui_button("tb-save", ICON_SAVE, "保存", UI_BTN_SECONDARY)) editor_save(false);
     if (ui_button("tb-play", ICON_PLAY, "全屏播放", UI_BTN_PRIMARY)) editor_play_fullscreen();
-    ui_tooltip_for(CLAY_ID("tb-play"), "在超宽显示器上全屏播放 (F5)，Esc 退出");
+    ui_tooltip_for(CLAY_ID("tb-play"), "播放 (F5)：接了超宽屏直接全屏，否则开预览窗口。F11 切换全屏，连按两次 Esc 退出");
 }
 
 /* ---- left panel ---------------------------------------------------------------------------------------------- */
@@ -130,6 +140,7 @@ static void asset_meta(const UwAsset *a, char *out, size_t n) {
         break;
     case UW_ASSET_IMAGE: snprintf(out, n, "图片 · %d×%d", a->img_w, a->img_h); break;
     case UW_ASSET_AUDIO: editor_format_time(a->info.duration, t, sizeof t); snprintf(out, n, "音频 · %s", t); break;
+    case UW_ASSET_SCRIPT: snprintf(out, n, "互动脚本 · %d 字节", a->code ? (int)strlen(a->code) : 0); break;
     default: snprintf(out, n, "字体"); break;
     }
 }
@@ -193,6 +204,7 @@ static void panel_assets(void) {
     if (!uw_vec_len(p->assets)) empty_hint(ICON_FOLDER_OPEN, "还没有素材", "点击下方“导入素材”，或直接把视频、图片、字体文件拖到窗口中。视频会自动加入播放列表。");
     for (size_t i = 0; i < uw_vec_len(p->assets); i++) {
         UwAsset *a = &p->assets[i];
+        if (a->type == UW_ASSET_SCRIPT) continue;          /* scripts are managed in the 互动 tab */
         Clay_ElementId rid = ui_idi("asset-row", (int)i);
         UiState s = ui_interact(rid, true);
         bool sel = E->sel == SEL_ASSET && !strcmp(E->sel_id, a->id);
@@ -204,10 +216,12 @@ static void panel_assets(void) {
         thumb_box(ui_fmt("asset-th-%d", (int)i), a, 68, 40);
         CLAY({ .layout = { .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(3), .sizing = { CLAY_SIZING_GROW(0), UI_FIT } },
                .clip = { .horizontal = true } }) {
-            ui_text(a->name ? a->name : "?", FONT_MEDIUM, UI_FS_BODY, g_theme.text);
+            bool avail = editor_asset_available(a);
+            ui_text(a->name ? a->name : "?", FONT_MEDIUM, UI_FS_BODY, avail ? g_theme.text : g_theme.danger);
             char meta[128];
             asset_meta(a, meta, sizeof meta);
-            ui_text(meta, FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+            if (!avail) ui_text("找不到文件 · 右键「替换文件…」", FONT_REGULAR, UI_FS_SMALL, g_theme.danger);
+            else ui_text(meta, FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
         }
         Clay__CloseElement();
         ui_tooltip_for(rid, a->type == UW_ASSET_VIDEO ? "双击加入播放列表 · 拖到时间轴 · 右键更多操作" : a->type == UW_ASSET_FONT ? "右键更多操作" : "拖到时间轴 · 右键更多操作");
@@ -241,6 +255,18 @@ static void panel_assets(void) {
                 }
             }
             ui_menu_separator();
+            if (ui_menu_item("am-relink", ICON_REFRESH_CW, editor_asset_available(a) ? "替换文件…" : "替换文件…（找不到原文件）", NULL, true)) {
+                UwFileKind k = a->type == UW_ASSET_VIDEO ? UW_FILES_VIDEO : a->type == UW_ASSET_IMAGE ? UW_FILES_IMAGE :
+                               a->type == UW_ASSET_AUDIO ? UW_FILES_AUDIO : a->type == UW_ASSET_FONT ? UW_FILES_FONT : UW_FILES_ANY;
+                char **paths = uw_dialog_open(E->win ? uw_window_hwnd(E->win) : NULL, "选择替换的文件", k, false);
+                if (paths && uw_vec_len(paths)) {
+                    char id[UW_ID_LEN];
+                    snprintf(id, sizeof id, "%s", a->id);
+                    if (editor_relink_asset(id, paths[0])) { editor_commit(); ui_toast(UI_TOAST_SUCCESS, "已替换为 %s", uw_path_filename(paths[0])); }
+                    else ui_toast(UI_TOAST_ERROR, "无法使用这个文件");
+                }
+                uw_free_paths(paths);
+            }
             if (ui_menu_item("am-del", ICON_TRASH_2, "删除素材", "Del", true)) { editor_delete_asset(a->id); editor_commit(); }
         }
         ui_popup_end();
@@ -315,10 +341,10 @@ static void layer_rows(int w) {
         Clay_ElementId rid = ui_id(ui_fmt("layer-row-%s", l->id));
         UiState s = ui_interact(rid, true);
         bool sel = E->sel == SEL_LAYER && !strcmp(E->sel_id, l->id);
-        if (s.pressed) editor_select(SEL_LAYER, (UwWallId)w, l->id);
+        if (s.pressed) { editor_select(SEL_LAYER, (UwWallId)w, l->id); E->sel_from_list = true; }
         if (s.right_clicked) { editor_select(SEL_LAYER, (UwWallId)w, l->id); editor_ui_context_menu(ui_mouse()->x, ui_mouse()->y); }
         row_begin(rid, sel, s.hover_t, 34);
-        static const char *icons[] = { ICON_IMAGE, ICON_TYPE, ICON_FILM, ICON_SPARKLES, ICON_SQUARE };
+        static const char *icons[] = { ICON_IMAGE, ICON_TYPE, ICON_FILM, ICON_SPARKLES, ICON_SQUARE, ICON_MOUSE_POINTER_CLICK };
         CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(14)), UI_FIT } } }) {}
         ui_icon(icons[l->type], 14, l->visible ? g_theme.text2 : g_theme.text3);
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } }, .clip = { .horizontal = true } }) {
@@ -350,10 +376,10 @@ void editor_shot_scroll(Clay_ElementId id) {
 }
 
 void editor_left_panel(void) {
-    static const char *tabs[] = { "素材", "播放列表", "图层", "预设" };
-    static const char *ticons[] = { ICON_FOLDER_OPEN, ICON_LIST_VIDEO, ICON_LAYERS, ICON_LIBRARY };
+    static const char *tabs[] = { "素材", "播放列表", "图层", "预设", "互动", "插件" };
+    static const char *ticons[] = { ICON_FOLDER_OPEN, ICON_LIST_VIDEO, ICON_LAYERS, ICON_LIBRARY, ICON_MOUSE_POINTER_CLICK, ICON_PUZZLE };
     /* fixed: tabs, the preset tab's category bar, the footer buttons; scrolls: only the list in between */
-    ui_tabs("left-tabs", &E->left_tab, tabs, ticons, 4);
+    ui_tabs("left-tabs", &E->left_tab, tabs, ticons, 6);
     if (E->left_tab == 3) {
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .padding = UI_PAD(8, 8, 8, 8), .childGap = (uint16_t)ui_dp(6) },
                .border = { ui_col(g_theme.border), { 0, 0, 0, 1, 0 } } }) {
@@ -369,11 +395,18 @@ void editor_left_panel(void) {
         if (E->left_tab == 0) panel_assets();
         else if (E->left_tab == 1) panel_playlist();
         else if (E->left_tab == 2) panel_layers();
+        else if (E->left_tab == 4) editor_panel_interact();
+        else if (E->left_tab == 5) editor_panel_plugins();
         else library_panel();
     }
+    ui_scrollbar(CLAY_IDI("left-list", list_key));
     CLAY({ .layout = { .padding = UI_PAD_ALL(10), .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) },
            .border = { ui_col(g_theme.border), { 0, 0, 1, 0, 0 } } }) {
-        if (E->left_tab == 3) {
+        if (E->left_tab == 4) {
+            editor_panel_interact_footer();
+        } else if (E->left_tab == 5) {
+            editor_panel_plugins_footer();
+        } else if (E->left_tab == 3) {
             if (ui_button_sized("left-gallery", ICON_LAYOUT_GRID, "模板库", UI_BTN_ACCENT_SOFT, -1, 32)) library_open_gallery();
             if (ui_button_sized("left-venue", ICON_RULER_DIMENSION_LINE, "场地", UI_BTN_SECONDARY, -1, 32)) editor_open_settings(SET_TAB_VENUE);
         } else if (E->left_tab == 2) {
@@ -404,13 +437,30 @@ static void context_menu(void) {
             l->x = project_wall_rect(E->proj, w).w * 0.5f; editor_changed(false); editor_commit();
         }
         ui_menu_separator();
+        {   /* move to another region (same place on the canvas) */
+            static const UwWallId tgt[] = { UW_WALL_LEFT, UW_ZONE_BAR_LEFT, UW_WALL_CENTER, UW_ZONE_BAR_RIGHT, UW_WALL_RIGHT };
+            for (int k = 0; k < 5; k++) {
+                if (tgt[k] == w || project_region_source(E->proj, tgt[k]) != tgt[k] || project_wall_rect(E->proj, tgt[k]).w < 1) continue;
+                if (ui_menu_item(ui_fmt("ctx-mv-%d", k), ICON_MOVE_HORIZONTAL, ui_fmt("移到%s", tgt[k] == UW_WALL_CENTER ? "中墙叠加" : project_wall_name(tgt[k])), NULL, true)) {
+                    char id[UW_ID_LEN];
+                    snprintf(id, sizeof id, "%s", l->id);
+                    if (editor_move_layer_to(id, tgt[k], false)) { editor_commit(); ui_toast(UI_TOAST_SUCCESS, "已移到%s", project_wall_name(tgt[k])); }
+                    l = NULL;
+                    break;
+                }
+            }
+        }
+        if (l) {
+        ui_menu_separator();
         if (ui_menu_item("ctx-del", ICON_TRASH_2, "删除图层", "Del", true)) { editor_delete_layer(l->id); editor_commit(); }
+        }
     }
     ui_popup_end();
 }
 
 /* ---- keyboard shortcuts -------------------------------------------------------------------------------------- */
 static void shortcuts(void) {
+    editor_ix_keys();
     bool ctrl = (ui_mods() & UW_MOD_CTRL) != 0, shift = (ui_mods() & UW_MOD_SHIFT) != 0;
     if (ctrl && ui_key_pressed('Z')) { ui_consume_key('Z'); if (!ui_want_keyboard()) { if (shift) editor_redo(); else editor_undo(); } }
     if (ctrl && ui_key_pressed('Y')) { ui_consume_key('Y'); if (!ui_want_keyboard()) editor_redo(); }
@@ -424,6 +474,7 @@ static void shortcuts(void) {
     if (ui_key_pressed(VK_F1)) { ui_consume_key(VK_F1); editor_open_help(); }
     if (ui_key_pressed(VK_F12)) { ui_consume_key(VK_F12); debug_overlay_toggle(); }
     if (ui_key_pressed(VK_F5)) { ui_consume_key(VK_F5); editor_play_fullscreen(); }
+    if (ui_key_pressed(VK_F7)) { ui_consume_key(VK_F7); venue_adjust_open(); }
     if (ui_want_keyboard()) return;
     if (ui_key_pressed(VK_SPACE)) { ui_consume_key(VK_SPACE); editor_toggle_play(); }
     if (ui_key_pressed(VK_HOME)) { ui_consume_key(VK_HOME); editor_seek(0); }
@@ -470,7 +521,7 @@ static void transport(void) {
         if (!E->pro && uw_vec_len(E->proj->tracks) && ui_rect_of(CLAY_ID("centre")).w > ui_dp(560))
             ui_badge(ui_fmt("另有 %d 条附加轨道 · 专业模式下编辑", (int)uw_vec_len(E->proj->tracks)), g_theme.panel3, g_theme.text3);
         ui_spacer();
-        if (E->pro && ui_rect_of(CLAY_ID("centre")).w > ui_dp(900)) ui_text("拖动片段 / 两端 · S 拆分 · Ctrl+滚轮缩放 · Shift 取消吸附", FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+        if (E->pro && ui_rect_of(CLAY_ID("centre")).w > ui_dp(900)) ui_help("tl-help", "拖动片段：移动；拖动片段两端：裁剪\nS：在播放头处拆分选中的片段\nCtrl+滚轮：缩放时间轴；Shift+滚轮：左右滚动\n拖动时按住 Shift：取消吸附");
         if (E->pro && ui_rect_of(CLAY_ID("centre")).w > ui_dp(540)) {
             if (ui_icon_button("tr-zout", ICON_ZOOM_OUT, "缩小时间轴 (Ctrl+滚轮)", false)) editor_timeline_zoom(-1);
             if (ui_icon_button("tr-zin", ICON_ZOOM_IN, "放大时间轴 (Ctrl+滚轮)", false)) editor_timeline_zoom(1);
@@ -500,6 +551,7 @@ static void status_bar(void) {
 
 /* ---- main layout ----------------------------------------------------------------------------------------------------- */
 void editor_build_ui(int w, int h) {
+    if (venue_adjust_active() && venue_adjust_build(w, h)) return;   /* fullscreen venue adjustment page */
     shortcuts();
     f32 scale = ui_scale();
     f32 wdp = w / scale;
@@ -551,6 +603,7 @@ void editor_build_ui(int w, int h) {
                         ui_text("全景画布", FONT_SEMIBOLD, UI_FS_LABEL, g_theme.text);
                         if (!narrow) ui_text(ui_fmt("%d × %d", E->proj->canvas_w, E->proj->canvas_h), FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
                         ui_spacer();
+                        editor_ix_header_controls(narrow);
                         if (!narrow) ui_text("聚焦", FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
                         CLAY({ .layout = { .sizing = { CLAY_SIZING_FIXED(ui_dp(170)), UI_FIT } } }) {
                             static const char *walls[] = { "左墙", "中墙", "右墙" };
@@ -588,4 +641,5 @@ void editor_build_ui(int w, int h) {
     editor_settings_dialog();
     editor_export_dialog();
     library_dialogs();
+    editor_script_dialogs();
 }

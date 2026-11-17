@@ -15,6 +15,7 @@ typedef struct ExportOptions {
     int  codec;           /* UwExportCodec */
     f64  start, end;      /* timeline range; end <= start = whole timeline (one pass) */
     bool audio;
+    bool warp;            /* bake the corner correction into the picture (for other players on the same walls) */
 } ExportOptions;
 
 typedef struct ExportJob ExportJob;

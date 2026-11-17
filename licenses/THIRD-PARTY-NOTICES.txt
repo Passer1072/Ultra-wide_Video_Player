@@ -300,6 +300,32 @@ QR Code generator library (C) - MIT
  *   Software.
 
 ====================================================================================================
+Lua 5.4.9 (interactive scripts) - MIT; only the core and the base / coroutine / table / string / math / utf8 libraries are compiled in
+====================================================================================================
+Lua 5.4.9
+
+Copyright (C) 1994-2026 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+====================================================================================================
 stb_image / stb_image_write - MIT / public domain
 ====================================================================================================
 This software is available under 2 licenses -- choose whichever you prefer.
@@ -340,6 +366,106 @@ AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
 ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
+
+====================================================================================================
+sherpa-onnx 2.0.1 (speech recognition runtime) - Apache License 2.0; unmodified sherpa-onnx-c-api.dll from the official release
+====================================================================================================
+Copyright (c) the k2-fsa / Next-gen Kaldi authors.
+Source code: https://github.com/k2-fsa/sherpa-onnx
+
+Apache License, Version 2.0 - full text: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+====================================================================================================
+ONNX Runtime 1.28.2 - MIT; unmodified onnxruntime.dll / onnxruntime_providers_shared.dll (from the sherpa-onnx release package), C API headers
+====================================================================================================
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Source code: https://github.com/microsoft/onnxruntime
+
+====================================================================================================
+U2-Net "u2netp" model (background removal) - Apache License 2.0; unmodified u2netp.onnx as published by the rembg project
+====================================================================================================
+Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane, Martin Jagersand: "U2-Net: Going Deeper with Nested U-Structure for Salient Object Detection", Pattern Recognition 2020.
+https://github.com/xuebinqin/U-2-Net  -  ONNX file: https://github.com/danielgatis/rembg
+
+Apache License, Version 2.0 - full text: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+====================================================================================================
+bzip2 / libbzip2 1.0.8 - BSD-style licence; compiled in to unpack component packages
+====================================================================================================
+--------------------------------------------------------------------------
+
+This program, "bzip2", the associated library "libbzip2", and all
+documentation, are copyright (C) 1996-2019 Julian R Seward.  All
+rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must 
+   not claim that you wrote the original software.  If you use this 
+   software in a product, an acknowledgment in the product 
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote 
+   products derived from this software without specific prior written 
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Julian Seward, jseward@acm.org
+bzip2/libbzip2 version 1.0.8 of 13 July 2019
+
+--------------------------------------------------------------------------
+
+====================================================================================================
+Models downloaded on request (not part of this package)
+====================================================================================================
+These files are downloaded only when the user installs a component in Settings > 本地 AI 组件; they run on this computer.
+
+- SenseVoiceSmall (speech recognition): FunAudioLLM / Alibaba Tongyi Lab, FunASR Model Open Source License Agreement 1.1
+  https://github.com/FunAudioLLM/SenseVoice  -  ONNX export by the sherpa-onnx project. The licence asks for attribution: the model name and
+  its source are shown in the settings page, the download dialog and here.
+- silero VAD (voice activity detection): Silero Team, MIT  -  https://github.com/snakers4/silero-vad
+- PP-OCRv5 mobile detection / recognition models (text in pictures): PaddlePaddle / PaddleOCR authors, Apache License 2.0
+  https://github.com/PaddlePaddle/PaddleOCR  -  ONNX conversions published by RapidAI/RapidOCR (Apache License 2.0).
 
 ====================================================================================================
 FFmpeg 8.1 (BtbN win64 LGPL shared build) - GNU LGPL v2.1 or later, used as unmodified dynamic libraries (av*.dll, sw*.dll)

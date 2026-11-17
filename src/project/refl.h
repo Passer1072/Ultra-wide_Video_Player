@@ -10,7 +10,9 @@
 #include "yyjson.h"
 
 typedef enum ReflType {
-    RF_BOOL, RF_INT, RF_F32, RF_F64, RF_STR, RF_ID, RF_COLOR, RF_ENUM, RF_F32ARR, RF_COLORARR, RF_STRUCT
+    RF_BOOL, RF_INT, RF_F32, RF_F64, RF_STR, RF_ID, RF_COLOR, RF_ENUM, RF_F32ARR, RF_COLORARR, RF_STRUCT,
+    RF_JSON,     /* char *: JSON text of an object (free-form data); written / read as a real JSON object */
+    RF_ISTR      /* const char *: interned text (refl_intern), NULL when empty; never freed, so structs copy freely */
 } ReflType;
 
 typedef struct ReflStruct ReflStruct;
@@ -50,5 +52,7 @@ yyjson_mut_val *refl_schema(yyjson_mut_doc *doc, const ReflStruct *st);
 const ReflField *refl_find(const ReflStruct *st, const char *path, const ReflStruct **owner, size_t *offset);
 
 int   refl_enum_parse(const char *const *names, int n, const char *s);
+/* One shared, immortal copy per distinct text (NULL for NULL / ""). Thread-safe. */
+const char *refl_intern(const char *s);
 
 #endif

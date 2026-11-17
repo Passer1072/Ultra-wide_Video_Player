@@ -125,6 +125,16 @@ static char *status_json(void) {
     yyjson_mut_obj_add_strcpy(d, o, "title", st.title);
     yyjson_mut_obj_add_strcpy(d, o, "project", st.project);
     yyjson_mut_obj_add_bool(d, o, "schedule_enabled", g_settings.sched_enabled);
+    yyjson_mut_obj_add_bool(d, o, "interactive", st.interactive);
+    yyjson_mut_val *btns = yyjson_mut_arr(d);
+    for (int i = 0; i < st.nbuttons; i++) {
+        yyjson_mut_val *b = yyjson_mut_obj(d);
+        yyjson_mut_obj_add_strcpy(d, b, "id", st.buttons[i].id);
+        yyjson_mut_obj_add_strcpy(d, b, "label", st.buttons[i].label);
+        yyjson_mut_obj_add_strcpy(d, b, "group", st.buttons[i].group);
+        yyjson_mut_arr_append(btns, b);
+    }
+    yyjson_mut_obj_add_val(d, o, "buttons", btns);
     yyjson_mut_obj_add_bool(d, o, "schedule_paused", kiosk_schedule_override());
     /* library */
     yyjson_mut_val *arr = yyjson_mut_arr(d);
@@ -177,6 +187,15 @@ static void handle_cmd(SOCKET s, const char *body) {
     else if (!strcmp(cmd, "wake")) player_post(PCMD_WAKE, 0, NULL);
     else if (!strcmp(cmd, "test_pattern")) player_post(PCMD_TEST_PATTERN, v, NULL);
     else if (!strcmp(cmd, "schedule_pause")) kiosk_set_schedule_override(v > 0.5);
+    else if (!strcmp(cmd, "event")) {
+        /* a button of the interactive scripts: only names the scripts declared are accepted */
+        const char *name = yyjson_get_str(yyjson_obj_get(r, "name"));
+        PlayerStatus st;
+        player_get_status(&st);
+        ok = false;
+        for (int i = 0; name && i < st.nbuttons; i++) if (!strcmp(st.buttons[i].id, name)) ok = true;
+        if (ok) player_post(PCMD_EVENT, 0, name);
+    }
     else if (!strcmp(cmd, "load")) { if (in_library(proj)) player_post(PCMD_LOAD_PROJECT, 0, proj); else ok = false; }
     else ok = false;
     yyjson_doc_free(d);

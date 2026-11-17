@@ -48,6 +48,10 @@ bool  template_apply_file_ex(UwProject *p, const char *path, u32 region_mask, Tp
 const char *template_role_label(const char *role);   /* "title" -> "标题" */
 bool  template_save_from_project(const UwProject *p, const char *name, const char *category, const char *desc,
                                  char *out_path, size_t n, char *err, size_t errn);
+/* Writes a user template from its JSON source (what get_template_source returns, edited). base_path: the template the
+   source came from - embedded pictures the source no longer carries are taken from it. */
+bool  template_write_source(const char *name, const char *json, size_t len, const char *base_path,
+                            char *out_path, size_t n, char *err, size_t errn);
 bool  template_delete(const char *path);
 bool  template_import(const char *src_path, char *out_path, size_t n);
 

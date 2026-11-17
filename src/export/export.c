@@ -258,7 +258,10 @@ bool export_step(ExportJob *j, f64 budget) {
         playback_compose_input(j->pb, &cf);
         composer_render(j->comp, &cf, &j->canvas);
         UwRect dst = { 0, 0, (f32)j->o.width, (f32)j->o.height };
-        composer_present(&j->canvas, j->out_rt.rtv, j->o.width, j->o.height, dst, true);
+        UwWarpParams wp;
+        project_warp_params(j->proj, &wp);
+        if (j->o.warp && wp.on) composer_present_warp(&j->canvas, j->out_rt.rtv, j->o.width, j->o.height, dst, (UwRect){ 0, 0, (f32)j->canvas.w, (f32)j->canvas.h }, &wp);
+        else composer_present(&j->canvas, j->out_rt.rtv, j->o.width, j->o.height, dst, true);
         if (!gfx_readback_rgba8(&j->out_rt, j->rgba)) { fail(j, "GPU 读回失败"); return false; }
         av_frame_make_writable(j->vframe);
         const u8 *src[1] = { j->rgba };

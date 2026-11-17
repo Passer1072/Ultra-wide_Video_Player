@@ -1,5 +1,6 @@
 #include "refl.h"
 #include <ctype.h>
+#include <windows.h>
 
 void refl_color_to_hex(UwColor c, char out[10]) {
     int r = (int)lroundf(uw_saturate(c.r) * 255), g = (int)lroundf(uw_saturate(c.g) * 255);
@@ -29,6 +30,19 @@ bool refl_color_from_hex(const char *s, UwColor *c) {
     return true;
 }
 
+static char **g_interned;      /* vec */
+static SRWLOCK g_intern_lock = SRWLOCK_INIT;
+
+const char *refl_intern(const char *s) {
+    if (!s || !s[0]) return NULL;
+    const char *r = NULL;
+    AcquireSRWLockExclusive(&g_intern_lock);
+    for (size_t i = 0; i < uw_vec_len(g_interned) && !r; i++) if (!strcmp(g_interned[i], s)) r = g_interned[i];
+    if (!r) { char *c = uw_strdup(s); uw_vec_push(g_interned, c); r = c; }
+    ReleaseSRWLockExclusive(&g_intern_lock);
+    return r;
+}
+
 int refl_enum_parse(const char *const *names, int n, const char *s) {
     if (!s) return -1;
     for (int i = 0; i < n; i++) if (names[i] && uw_stricmp(names[i], s) == 0) return i;
@@ -43,6 +57,7 @@ static yyjson_mut_val *field_to_json(yyjson_mut_doc *doc, const ReflField *f, co
     case RF_F32: return yyjson_mut_real(doc, (f64)lroundf(*(const f32 *)p * 10000.0f) / 10000.0);
     case RF_F64: return yyjson_mut_real(doc, round(*(const f64 *)p * 100000.0) / 100000.0);
     case RF_STR: return yyjson_mut_strcpy(doc, *(char *const *)p ? *(char *const *)p : "");
+    case RF_ISTR: return yyjson_mut_strcpy(doc, *(const char *const *)p ? *(const char *const *)p : "");
     case RF_ID: return yyjson_mut_strcpy(doc, (const char *)p);
     case RF_COLOR: refl_color_to_hex(*(const UwColor *)p, hex); return yyjson_mut_strcpy(doc, hex);
     case RF_ENUM: {
@@ -63,6 +78,15 @@ static yyjson_mut_val *field_to_json(yyjson_mut_doc *doc, const ReflField *f, co
         return a;
     }
     case RF_STRUCT: return refl_to_json(doc, f->sub, p);
+    case RF_JSON: {
+        const char *js = *(char *const *)p;
+        yyjson_mut_val *v = NULL;
+        if (js && js[0]) {
+            yyjson_doc *d = yyjson_read(js, strlen(js), 0);
+            if (d) { v = yyjson_val_mut_copy(doc, yyjson_doc_get_root(d)); yyjson_doc_free(d); }
+        }
+        return v ? v : yyjson_mut_obj(doc);
+    }
     }
     return yyjson_mut_null(doc);
 }
@@ -71,6 +95,7 @@ yyjson_mut_val *refl_to_json(yyjson_mut_doc *doc, const ReflStruct *st, const vo
     yyjson_mut_val *o = yyjson_mut_obj(doc);
     for (int i = 0; i < st->nfields; i++) {
         const ReflField *f = &st->fields[i];
+        if (f->type == RF_ISTR && !*(const char *const *)((const u8 *)obj + f->offset)) continue;   /* absent when empty */
         yyjson_mut_obj_add(o, yyjson_mut_str(doc, f->name), field_to_json(doc, f, (const u8 *)obj + f->offset));
     }
     return o;
@@ -104,6 +129,10 @@ static bool field_from_json(const ReflField *f, u8 *p, yyjson_val *v, char *err,
         uw_free(*(char **)p);
         *(char **)p = uw_strdup(yyjson_get_str(v));
         return true;
+    case RF_ISTR:
+        if (!yyjson_is_str(v) && !yyjson_is_null(v)) goto bad;
+        *(const char **)p = yyjson_is_str(v) ? refl_intern(yyjson_get_str(v)) : NULL;
+        return true;
     case RF_ID:
         if (!yyjson_is_str(v) && !yyjson_is_null(v)) goto bad;
         snprintf((char *)p, 24, "%s", yyjson_is_str(v) ? yyjson_get_str(v) : "");
@@ -136,11 +165,19 @@ static bool field_from_json(const ReflField *f, u8 *p, yyjson_val *v, char *err,
     case RF_STRUCT:
         if (!yyjson_is_obj(v)) goto bad;
         return refl_from_json(f->sub, p, v, err, errn);
+    case RF_JSON: {
+        if (!yyjson_is_obj(v) && !yyjson_is_null(v)) goto bad;
+        char *js = yyjson_is_obj(v) ? yyjson_val_write(v, 0, NULL) : NULL;
+        uw_free(*(char **)p);
+        *(char **)p = js ? uw_strdup(js) : NULL;
+        free(js);
+        return true;
+    }
     }
 bad:
     if (err && !err[0]) {
         const char *want = f->type == RF_ENUM ? "枚举值" : f->type == RF_COLOR ? "颜色 #RRGGBB[AA]" : f->type == RF_BOOL ? "布尔" :
-                           (f->type == RF_STR || f->type == RF_ID) ? "字符串" : f->type == RF_STRUCT ? "对象" : "数值";
+                           (f->type == RF_STR || f->type == RF_ID || f->type == RF_ISTR) ? "字符串" : (f->type == RF_STRUCT || f->type == RF_JSON) ? "对象" : "数值";
         snprintf(err, errn, "字段 %s 需要%s", f->name, want);
         if (f->type == RF_ENUM) {
             size_t l = strlen(err);
@@ -215,6 +252,7 @@ yyjson_mut_val *refl_schema(yyjson_mut_doc *doc, const ReflStruct *st) {
         case RF_F32:
         case RF_F64: yyjson_mut_obj_add_str(doc, s, "type", "number"); break;
         case RF_STR:
+        case RF_ISTR:
         case RF_ID: yyjson_mut_obj_add_str(doc, s, "type", "string"); break;
         case RF_COLOR:
             yyjson_mut_obj_add_str(doc, s, "type", "string");
@@ -240,6 +278,7 @@ yyjson_mut_val *refl_schema(yyjson_mut_doc *doc, const ReflStruct *st) {
             yyjson_mut_obj_add_str(doc, s, "type", "object");
             yyjson_mut_obj_add_val(doc, s, "properties", refl_schema(doc, f->sub));
             break;
+        case RF_JSON: yyjson_mut_obj_add_str(doc, s, "type", "object"); break;
         }
         if ((f->type == RF_INT || f->type == RF_F32 || f->type == RF_F64) && f->max > f->min) {
             yyjson_mut_obj_add_real(doc, s, "minimum", f->min);

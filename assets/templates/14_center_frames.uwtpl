@@ -158,10 +158,24 @@
     1080
    ],
    "bg": {
-    "type": "gradient",
-    "c1": "#0B1838",
-    "c2": "#1E3A8A",
-    "angle": 90
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.3,
+     0.5,
+     0.35,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#93C5FD",
+     "#38BDF8",
+     "#FFFFFF",
+     "#050A1A"
+    ]
    },
    "layers": [
     {
@@ -204,10 +218,24 @@
     1080
    ],
    "bg": {
-    "type": "gradient",
-    "c1": "#0B1838",
-    "c2": "#1E3A8A",
-    "angle": 90
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.3,
+     0.5,
+     0.35,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#93C5FD",
+     "#38BDF8",
+     "#FFFFFF",
+     "#050A1A"
+    ]
    },
    "layers": [
     {

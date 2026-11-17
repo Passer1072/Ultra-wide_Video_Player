@@ -1,0 +1,583 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "学府荣光 · 校史馆",
+ "category": "医疗学术",
+ "description": "藏蓝底色配金色星光，校名、校训和办学数据；两侧区域是星尘纹理与竖排校训，适合校史馆、院系展厅、学术会议。",
+ "palette": [
+  "#1E3A8A",
+  "#FDE68A",
+  "#F59E0B",
+  "#060B1F"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_royal.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.3,
+      0.6,
+      0.3,
+      0.6,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FDE68A",
+      "#FFFFFF",
+      "#93C5FD",
+      "#060B1F"
+     ],
+     "blend": "screen",
+     "opacity": 0.55
+    },
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 300,
+     "w": 220,
+     "h": 220,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 0.9,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0,
+     "role": "logo"
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 570,
+     "opacity": 1.0,
+     "anim_in": "slide_up",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "学校名称",
+      "font": "Noto Sans SC",
+      "size": 130,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#FDE68A"
+     },
+     "role": "title"
+    },
+    {
+     "type": "text",
+     "name": "副标题",
+     "x": 960,
+     "y": 710,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "厚德 · 博学 · 笃行 · 致远",
+      "font": "Noto Sans SC",
+      "size": 52,
+      "weight": 500,
+      "color": "#E0E7FF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "subtitle"
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 810,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "SINCE 1952",
+      "font": "Cinzel",
+      "size": 36,
+      "weight": 700,
+      "color": "#FFFFFF8C",
+      "letter_spacing": 16,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "image",
+    "asset": "lib:backgrounds/bg_mesh_royal.jpg",
+    "fit": "cover",
+    "c1": "#05070D"
+   },
+   "layers": [
+    {
+     "type": "effect",
+     "name": "动效",
+     "effect": "particles",
+     "x": 960.0,
+     "y": 540.0,
+     "w": 1920,
+     "h": 1080,
+     "fx": [
+      0.3,
+      0.6,
+      0.3,
+      0.6,
+      0,
+      0,
+      0,
+      0
+     ],
+     "fx_colors": [
+      "#FDE68A",
+      "#FFFFFF",
+      "#93C5FD",
+      "#060B1F"
+     ],
+     "blend": "screen",
+     "opacity": 0.55
+    },
+    {
+     "type": "text",
+     "name": "办学成就",
+     "x": 960,
+     "y": 200,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "办学成就",
+      "font": "Noto Sans SC",
+      "size": 76,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 12,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "数据卡片",
+     "x": 480,
+     "y": 600,
+     "w": 420,
+     "h": 420,
+     "shape_color": "#FFFFFF12",
+     "shape_radius": 32,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 1",
+     "x": 480,
+     "y": 560,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "70年",
+      "font": "Inter",
+      "size": 104,
+      "weight": 900,
+      "color": "#FDE68A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#F59E0B"
+     },
+     "role": "stat1"
+    },
+    {
+     "type": "text",
+     "name": "数据说明 1",
+     "x": 480,
+     "y": 690,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "办学历史",
+      "font": "Noto Sans SC",
+      "size": 40,
+      "weight": 500,
+      "color": "#CBD5E1",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat1_label"
+    },
+    {
+     "type": "shape",
+     "name": "数据卡片",
+     "x": 960,
+     "y": 600,
+     "w": 420,
+     "h": 420,
+     "shape_color": "#FFFFFF12",
+     "shape_radius": 32,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 2",
+     "x": 960,
+     "y": 560,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "12万",
+      "font": "Inter",
+      "size": 104,
+      "weight": 900,
+      "color": "#FDE68A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#F59E0B"
+     },
+     "role": "stat2"
+    },
+    {
+     "type": "text",
+     "name": "数据说明 2",
+     "x": 960,
+     "y": 690,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "校友遍天下",
+      "font": "Noto Sans SC",
+      "size": 40,
+      "weight": 500,
+      "color": "#CBD5E1",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat2_label"
+    },
+    {
+     "type": "shape",
+     "name": "数据卡片",
+     "x": 1440,
+     "y": 600,
+     "w": 420,
+     "h": 420,
+     "shape_color": "#FFFFFF12",
+     "shape_radius": 32,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据 3",
+     "x": 1440,
+     "y": 560,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "36个",
+      "font": "Inter",
+      "size": 104,
+      "weight": 900,
+      "color": "#FDE68A",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#F59E0B"
+     },
+     "role": "stat3"
+    },
+    {
+     "type": "text",
+     "name": "数据说明 3",
+     "x": 1440,
+     "y": 690,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "一流专业",
+      "font": "Noto Sans SC",
+      "size": 40,
+      "weight": 500,
+      "color": "#CBD5E1",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat3_label"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.25,
+     0.6,
+     0.35,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#FFFFFF",
+     "#93C5FD",
+     "#0C1030"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "明德至善",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "明德至善",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#FDE68A"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.25,
+     0.6,
+     0.35,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FDE68A",
+     "#FFFFFF",
+     "#93C5FD",
+     "#0C1030"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "博学笃行",
+     "x": 420,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "博学笃行",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#FDE68A"
+     },
+     "role": "title"
+    }
+   ]
+  }
+ }
+}

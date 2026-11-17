@@ -25,6 +25,9 @@ $V = @{
     stb       = 'f58f558c120e9b32c217290b80bad1a0729fbb2c'   # nothings/stb master snapshot
     inter     = 'v4.1'
     lucide    = '1.59.0'
+    sherpa    = '2.0.1'      # ships ONNX Runtime 1.28.2
+    onnxruntime = '1.28.2'
+    bzip2     = '1.0.8'
 }
 
 function Get-File([string]$Url, [string]$Out) {
@@ -44,6 +47,10 @@ function Expand-Fresh([string]$Zip, [string]$Dest) {
     if ($Zip.EndsWith('.tar.gz')) {
         New-Item -ItemType Directory -Force $tmp | Out-Null
         & tar.exe -xzf $Zip -C $tmp
+        if ($LASTEXITCODE -ne 0) { throw "tar failed: $Zip" }
+    } elseif ($Zip.EndsWith('.tar.bz2')) {
+        New-Item -ItemType Directory -Force $tmp | Out-Null
+        & tar.exe -xjf $Zip -C $tmp
         if ($LASTEXITCODE -ne 0) { throw "tar failed: $Zip" }
     } else {
         Expand-Archive -Path $Zip -DestinationPath $tmp -Force
@@ -108,6 +115,31 @@ $artFonts = @{
     'PlayfairDisplay-Variable.ttf'     = "$gf/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
 }
 foreach ($f in $artFonts.Keys) { Get-File $artFonts[$f] (Join-Path $Fonts $f) }
+
+Write-Host "== local AI runtime: sherpa-onnx $($V.sherpa) + ONNX Runtime (DLLs loaded at run time), bzip2, ONNX Runtime C headers =="
+# The DLLs are checked against the SHA-256 values pinned in src/vision/components.c before they are loaded.
+$shName = "sherpa-onnx-v$($V.sherpa)-win-x64-shared-MT-Release-no-tts"
+$shZip = Join-Path $Cache "$shName.tar.bz2"
+Get-File "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$($V.sherpa)/$shName.tar.bz2" $shZip
+if ($Force -or -not (Test-Path (Join-Path $Deps "sherpa-onnx\$shName\include\sherpa-onnx\c-api\c-api.h"))) {
+    $shDir = Join-Path $Deps 'sherpa-onnx'
+    New-Item -ItemType Directory -Force $shDir | Out-Null
+    Expand-Fresh $shZip (Join-Path $shDir $shName)
+}
+$bzZip = Join-Path $Cache "bzip2-$($V.bzip2).tar.gz"
+Get-File "https://sourceware.org/pub/bzip2/bzip2-$($V.bzip2).tar.gz" $bzZip
+if ($Force -or -not (Test-Path (Join-Path $Deps "bzip2\bzip2-$($V.bzip2)\bzlib.c"))) {
+    New-Item -ItemType Directory -Force (Join-Path $Deps 'bzip2') | Out-Null
+    Expand-Fresh $bzZip (Join-Path $Deps "bzip2\bzip2-$($V.bzip2)")
+}
+foreach ($h in 'onnxruntime_c_api.h', 'onnxruntime_error_code.h', 'onnxruntime_ep_c_api.h') {
+    Get-File "https://raw.githubusercontent.com/microsoft/onnxruntime/v$($V.onnxruntime)/include/onnxruntime/core/session/$h" (Join-Path $Deps "onnxruntime\include\$h")
+}
+Get-File "https://www.apache.org/licenses/LICENSE-2.0.txt" (Join-Path $Root 'licenses\Apache-2.0.txt')
+# background removal model (U2-Net "u2netp", Apache-2.0, 4.7 MB; SHA-256 pinned in src/vision/components.c)
+Get-File "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx" (Join-Path $Deps 'matting_u2netp\u2netp.onnx')
+# The speech / text recognition models are not fetched here: the program downloads them from the settings page (local AI components)
+# (or: UltraWallCli.exe --components install asr | ocr).
 
 Write-Host "== CA bundle (Mozilla, via curl.se) =="
 Get-File "https://curl.se/ca/cacert.pem" (Join-Path $Root 'assets\certs\cacert.pem')

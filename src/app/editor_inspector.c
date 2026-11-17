@@ -1,5 +1,8 @@
 /* Contextual property inspector. Basic mode shows the essentials; pro mode adds advanced groups. */
 #include "editor_ui.h"
+#include "../ai/agent.h"
+#include "../compose/fxcode.h"
+#include "venue_adjust.h"
 #include "../platform/dialogs.h"
 #include "../project/venue.h"
 #include "settings.h"
@@ -37,11 +40,10 @@ static void header(const char *icon, const char *title, const char *sub) {
     }
 }
 
+/* an explanation: a (?) that shows the text when the pointer rests on it (no paragraphs of helper text in the panel) */
 static void hint(const char *text) {
-    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(10, 10, 8, 8), .childGap = (uint16_t)ui_dp(8) },
-           .backgroundColor = ui_col(g_theme.accent_soft), .cornerRadius = UI_RADIUS_ALL(8) }) {
-        ui_icon(ICON_INFO, 13, g_theme.dark ? g_theme.accent_hover : g_theme.accent);
-        ui_paragraph(ui_fmt("hint-%u", uw_hash_str(text)), text, FONT_REGULAR, UI_FS_SMALL, g_theme.text2, 1.4f);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(12, 12, 0, 0) } }) {
+        ui_help(ui_fmt("hint-%u", uw_hash_str(text)), text);
     }
 }
 
@@ -133,24 +135,54 @@ static void canvas_inspector(void) {
             }
             if (ui_button_sized("ins-venue-open", ICON_SETTINGS, "场地配置…", UI_BTN_GHOST, -1, 28)) editor_open_settings(SET_TAB_VENUE);
         }
+        if (ui_button_sized("ins-venue-adjust", ICON_RULER_DIMENSION_LINE, "全屏调整场地 (F7)", UI_BTN_SECONDARY, -1, 28)) venue_adjust_open();
         ui_section_end();
     }
     if (ui_section_begin("ins-split", "墙面分割", ICON_PANELS_TOP_LEFT, true)) {
         f32 a = (f32)p->split[0], b = (f32)p->split[1];
         ui_prop_begin("左墙宽度");
-        if (ui_drag_float("ins-split-a", &a, 4, 0, (f32)p->split[1], "%.0f px")) editor_set_split((int)a, p->split[1]);
+        if (p->split_lock) ui_text(ui_fmt("%.0f px（已锁定）", a), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+        else if (ui_drag_float("ins-split-a", &a, 4, 0, (f32)p->split[1], "%.0f px")) editor_set_split((int)a, p->split[1]);
         ui_prop_end();
         f32 rw = (f32)(p->canvas_w - p->split[1]);
         ui_prop_begin("右墙宽度");
-        if (ui_drag_float("ins-split-b", &rw, 4, 0, (f32)(p->canvas_w - p->split[0]), "%.0f px")) editor_set_split(p->split[0], p->canvas_w - (int)rw);
+        if (p->split_lock) ui_text(ui_fmt("%.0f px（已锁定）", rw), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+        else if (ui_drag_float("ins-split-b", &rw, 4, 0, (f32)(p->canvas_w - p->split[0]), "%.0f px")) editor_set_split(p->split[0], p->canvas_w - (int)rw);
         ui_prop_end();
         UW_UNUSED(b);
-        CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
-            if (ui_button_sized("sp-121", NULL, "1:2:1", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 4, p->canvas_w * 3 / 4); editor_commit(); }
-            if (ui_button_sized("sp-111", NULL, "三等分", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 3, p->canvas_w * 2 / 3); editor_commit(); }
-            if (ui_button_sized("sp-131", NULL, "1:3:1", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 5, p->canvas_w * 4 / 5); editor_commit(); }
+        if (!p->split_lock)
+            CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+                if (ui_button_sized("sp-121", NULL, "1:2:1", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 4, p->canvas_w * 3 / 4); editor_commit(); }
+                if (ui_button_sized("sp-111", NULL, "三等分", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 3, p->canvas_w * 2 / 3); editor_commit(); }
+                if (ui_button_sized("sp-131", NULL, "1:3:1", UI_BTN_SECONDARY, -1, 26)) { editor_set_split(p->canvas_w / 5, p->canvas_w * 4 / 5); editor_commit(); }
+            }
+        { bool was = p->split_lock; row_toggle("ins-split-lock", "锁定分界线（不能拖动）", &p->split_lock, false); if (was != p->split_lock) editor_commit(); }
+        hint("在全景画布上拖动蓝色分界线中间的白色把手调整；分界线和橙色的真实转角线是两条独立的线，移动分界线不会带动转角。全屏播放时按 C 键可在真实墙面上校准。");
+        ui_section_end();
+    }
+    if (ui_section_begin("ins-corner", "真实转角与畸变矫正", ICON_RULER_DIMENSION_LINE, true)) {
+        ui_prop_help("墙面真正拐弯的位置，在画布上用橙色虚线表示。它和蓝色的「左墙 | 中墙」分界线是两条独立的线，可以分别调整：中墙两侧区域常常特意盖住转角。\n"
+                     "拖动橙色虚线（或它顶部的小方块）调整，两条线重合时拖蓝线中间的白色把手才是调分界线；也可以在这里输入位置。\n"
+                     "锁定后这两条辅助线不能再被拖动，避免误碰。畸变矫正以这两条线为中心。");
+        f32 c0 = (f32)project_corner_x(p, 0), c1 = (f32)project_corner_x(p, 1);
+        ui_prop_begin("左转角");
+        if (p->corner_lock) ui_text(ui_fmt("%.0f px（已锁定）", c0), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+        else if (ui_drag_float("ins-corner-a", &c0, 4, 1, c1 - 16, "%.0f px")) { project_detach_corners(p); editor_set_corners((int)c0, p->corner[1]); }
+        ui_prop_end();
+        ui_prop_begin("右转角");
+        if (p->corner_lock) ui_text(ui_fmt("%.0f px（已锁定）", c1), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+        else if (ui_drag_float("ins-corner-b", &c1, 4, c0 + 16, (f32)p->canvas_w - 1, "%.0f px")) { project_detach_corners(p); editor_set_corners(p->corner[0], (int)c1); }
+        ui_prop_end();
+        { bool was = p->corner_lock; row_toggle("ins-corner-lock", "锁定转角辅助线（不能拖动）", &p->corner_lock, false); if (was != p->corner_lock) editor_commit(); }
+        bool show = !p->corner_hide, was = show;
+        row_toggle("ins-corner-show", "在画布上显示辅助线", &show, false);
+        if (show != was) { p->corner_hide = !show; g_changed = true; }
+        CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            if (!p->corner_lock && (project_corner_x(p, 0) != p->split[0] || project_corner_x(p, 1) != p->split[1]) &&
+                ui_button_sized("ins-corner-snap", NULL, "移到分界线上", UI_BTN_SECONDARY, -1, 28)) { editor_set_corners(p->split[0], p->split[1]); editor_commit(); }
+            ui_badge(p->warp.on ? "畸变矫正：已开启" : "畸变矫正：未开启", p->warp.on ? ui_alpha(g_theme.accent, 0.18f) : g_theme.panel3, p->warp.on ? g_theme.accent : g_theme.text2);
         }
-        hint("也可以直接在全景画布上拖动蓝色分割线；全屏播放时按 C 键可在真实墙面上校准。");
+        if (ui_button_sized("ins-corner-adjust", ICON_RULER_DIMENSION_LINE, "畸变矫正…（全屏调整）", UI_BTN_ACCENT_SOFT, -1, 30)) venue_adjust_open_corners();
         ui_section_end();
     }
     if (ui_section_begin("ins-link", "左右墙联动", ICON_LINK, true)) {
@@ -210,6 +242,18 @@ static int assets_of(UwAssetType t, const char **names, UwId *ids, int max) {
 }
 static int image_assets(const char **names, UwId *ids, int max) { return assets_of(UW_ASSET_IMAGE, names, ids, max); }
 
+/* the effect's source: opens the code editor (custom effects carry their own code instead of a built-in effect) */
+static void fx_code_row(const char *id, bool custom, int wall, const char *layer_id) {
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        if (ui_button_sized(id, ICON_CODE, custom ? "编辑源码（自定义动效）" : "查看 / 修改源码…", custom ? UI_BTN_ACCENT_SOFT : UI_BTN_SECONDARY, -1, 30)) {
+            if (wall >= 0) fx_code_open_bg((UwWallId)wall);
+            else fx_code_open_layer(layer_id);
+        }
+        ui_help(ui_fmt("%s-help", id), custom ? "这个动效使用自定义代码，上面选择的内置动效不起作用；速度、密度、大小、强度和配色仍然有效。\n在源码窗口里可以恢复内置动效。"
+                                              : "每个动效都是一小段着色器代码。打开源码可以直接修改它，做出内置动效没有的画面；也可以让 AI 助手来改。");
+    }
+}
+
 static void fx_editor(const char *pfx, UwEffect *fx, f32 *params, UwColor *cols, bool allow_ambient) {
     static const char *names[] = { "流动渐变", "粒子光斑", "光带扫光", "极光波纹", "点阵波动", "星空穿梭", "粒子连线", "流光丝带", "烟雾云海",
                                    "光束圣光", "科技网格", "水波涟漪", "六边形脉冲", "彩纸花瓣", "数据流", "氛围光" };
@@ -241,6 +285,48 @@ static void set_zone_mode(UwWallBg *bg, bool blur) {
     g_media = true;
 }
 
+/* How the centre side areas react when clips have different shapes (landscape, then portrait). */
+static void bars_follow_props(const char *id) {
+    UwProject *p = E->proj;
+    static const char *follow[] = { "宽度不变", "跟随片段比例" };
+    int fm = UW_CLAMP(p->bars_follow, 0, 1);
+    ui_prop_help("宽度不变：两侧区域始终填在视频画面框两边；片段比例与画面框不同（例如横屏后面接竖屏）时，空出来的部分用视频模糊延伸填充。\n"
+                 "跟随片段比例：两侧区域跟着当前片段的实际画面变宽或变窄，竖屏片段两边就是更宽的两侧区域。\n"
+                 "某一段不想变化时，选中这段片段，打开「两侧区域不随本段变化」。");
+    ui_prop_begin("两侧区域");
+    if (ui_segmented(ui_fmt("%s-follow", id), &fm, follow, NULL, 2)) {
+        p->bars_follow = fm;
+        if (fm && p->bars_trans_dur < 0.05f) p->bars_trans_dur = 0.8f;
+        if (fm) for (size_t i = 0; i < uw_vec_len(p->clips); i++) p->clips[i].bars_keep = false;   /* every clip adapts */
+        g_changed = true;
+    }
+    ui_prop_end();
+    if (!p->bars_follow) return;
+    if (p->bar_width > 0 && !project_video_frame_manual(p)) {
+        ui_text("两侧区域现在是固定宽度，跟随片段比例不起作用；请先打开「宽度自动」。", FONT_REGULAR, UI_FS_SMALL, g_theme.warning);
+        return;
+    }
+    static const char *how[] = { "随转场", "自定时长", "直接切换" };
+    int tm = UW_CLAMP(p->bars_trans, 0, 2);
+    ui_prop_help("随片段转场：宽度变化与两段之间的转场（交叉淡化）同步，转场多长它就多长；片段之间没有转场时直接切换。\n"
+                 "自定时长：新片段开始后，用下面的时长过渡到新的宽度，与转场无关。\n直接切换：不做过渡。");
+    ui_prop_begin("宽度过渡");
+    if (ui_segmented(ui_fmt("%s-btrans", id), &tm, how, NULL, 3)) { p->bars_trans = tm; g_changed = true; }
+    ui_prop_end();
+    if (p->bars_trans == 1) {
+        f32 d = p->bars_trans_dur, old = d;
+        slider(ui_fmt("%s-bdur", id), "过渡时长", &d, 0.1f, 5.0f, 0.8f, "%.1f s");
+        if (d != old) p->bars_trans_dur = d;
+    }
+    if (p->bars_trans != 2) {
+        static const char *ease[] = { "平滑", "匀速", "减速", "回弹" };
+        int em = UW_CLAMP(p->bars_ease, 0, 3);
+        ui_prop_begin("过渡曲线");
+        if (ui_segmented(ui_fmt("%s-bease", id), &em, ease, NULL, 4)) { p->bars_ease = em; g_changed = true; }
+        ui_prop_end();
+    }
+}
+
 static void bar_width_editor(void) {
     UwProject *p = E->proj;
     bool aut = p->bar_width <= 0, was = aut;
@@ -252,6 +338,7 @@ static void bar_width_editor(void) {
         slider("bar-w", "区域宽度", &v, 16, UW_MAX(C.w * 0.5f - 16, 32), project_bar_width(p), "%.0f px");
         if (v != old) p->bar_width = UW_MAX((int)v, 1);
     }
+    bars_follow_props("bar");
 }
 
 /* centre wall: overview of its two side areas */
@@ -292,11 +379,39 @@ static void wall_inspector(UwWallId w) {
     UwWallBg *bg = &p->walls[w].bg;
     if (w != UW_WALL_CENTER) {
         if (ui_section_begin(ui_fmt("ins-mode-%d", w), "显示方式", ICON_LAYERS, true)) {
-            static const char *modes[] = { "视频模糊延伸", "自定义内容" };
-            static const char *micons[] = { ICON_WAND_SPARKLES, ICON_PALETTE };
-            int m = bg->type == UW_BG_VIDEO_BLUR ? 0 : 1;
-            if (ui_segmented(ui_fmt("zmode-%d", w), &m, modes, micons, 2)) set_zone_mode(bg, m == 0);
-            if (bg->type == UW_BG_VIDEO_BLUR) {
+            UwWallId nb = w == UW_ZONE_BAR_LEFT ? UW_WALL_LEFT : UW_WALL_RIGHT;      /* the wall a side area can join */
+            const char *modes[] = { "视频模糊延伸", "自定义内容", w == UW_ZONE_BAR_LEFT ? "与左墙联动" : "与右墙联动" };
+            static const char *micons[] = { ICON_WAND_SPARKLES, ICON_PALETTE, ICON_LINK };
+            bool joined = bar && p->walls[w].join;
+            int m = joined ? 2 : bg->type == UW_BG_VIDEO_BLUR ? 0 : 1;
+            if (ui_segmented(ui_fmt("zmode-%d", w), &m, modes, micons, bar ? 3 : 2)) {
+                p->walls[w].join = bar && m == 2;
+                if (m < 2) set_zone_mode(bg, m == 0);
+                g_changed = true;
+                g_media = true;
+                joined = p->walls[w].join;
+            }
+            if (joined) {
+                bool nb_blur = p->walls[project_region_source(p, nb)].bg.type == UW_BG_VIDEO_BLUR;
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                    ui_badge(nb_blur ? "未生效" : "已联动", nb_blur ? ui_alpha(g_theme.warning, 0.18f) : ui_alpha(g_theme.accent, 0.18f), nb_blur ? g_theme.warning : g_theme.accent);
+                    ui_help(ui_fmt("zjoin-help-%d", w),
+                            "这个区域和相邻的墙合成一整块画面：背景只画一次，横跨两块区域，波浪、粒子、渐变、图片都会连续地穿过交界线。\n"
+                            "背景在相邻的墙上修改；这个区域自己的图层（文字、Logo）照常显示在上面，墙上的图层也可以伸到这个区域里来。\n"
+                            "相邻的墙是「视频模糊延伸」时联动不起作用，请先把那面墙改为「自定义内容」。");
+                }
+                if (ui_button_sized(ui_fmt("zjoin-go-%d", w), ICON_WALLPAPER, nb == UW_WALL_LEFT ? "去左墙修改背景…" : "去右墙修改背景…", UI_BTN_SECONDARY, -1, 28))
+                    editor_select(SEL_WALL, nb, NULL);
+            } else if (!bar && bg->type != UW_BG_VIDEO_BLUR) {
+                UwWallId bz = w == UW_WALL_LEFT ? UW_ZONE_BAR_LEFT : UW_ZONE_BAR_RIGHT;
+                bool j = p->walls[bz].join, was = j;
+                ui_prop_help("打开后，这面墙的背景会连续地延伸到旁边的中墙侧区域：两块区域合成一整块画面，同一个波浪、同一张图片横跨交界线，不再断开。\n"
+                             "也可以在中墙侧区域的「显示方式」里选择「联动」。");
+                row_toggle(ui_fmt("zjoin-%d", w), w == UW_WALL_LEFT ? "背景延伸到中墙左侧区域（区域联动）" : "背景延伸到中墙右侧区域（区域联动）", &j, true);
+                ui_prop_help_flush();
+                if (j != was) p->walls[bz].join = j;
+            }
+            if (!joined && bg->type == UW_BG_VIDEO_BLUR) {
                 if (bar) hint("显示中墙视频的模糊延伸（与中墙填充一致）。仍可在上面叠加图层。");
                 else {
                     row_toggle(ui_fmt("zmir-%d", w), "镜像衔接（墙角两侧画面连续）", &bg->blur_mirror, true);
@@ -310,7 +425,7 @@ static void wall_inspector(UwWallId w) {
     } else if (uw_vec_len(p->clips)) {
         centre_zones_section();
     }
-    if (bg->type != UW_BG_VIDEO_BLUR && ui_section_begin(ui_fmt("ins-bg-%d", w), w == UW_WALL_CENTER ? "无视频时的背景" : bar ? "区域背景" : "墙面背景", ICON_WALLPAPER, true)) {
+    if (bg->type != UW_BG_VIDEO_BLUR && !(bar && p->walls[w].join) && ui_section_begin(ui_fmt("ins-bg-%d", w), w == UW_WALL_CENTER ? "无视频时的背景" : bar ? "区域背景" : "墙面背景", ICON_WALLPAPER, true)) {
         static const char *types[] = { "纯色", "渐变", "图片", "视频", "动效" };
         static const UwBgType map[] = { UW_BG_COLOR, UW_BG_GRADIENT, UW_BG_IMAGE, UW_BG_VIDEO, UW_BG_EFFECT };
         int cur = bg->type == UW_BG_EFFECT ? 4 : bg->type == UW_BG_VIDEO ? 3 : (int)bg->type;
@@ -352,6 +467,7 @@ static void wall_inspector(UwWallId w) {
             if (ui_segmented(ui_fmt("bgfit-%d", w), &f, fits, NULL, 3)) { bg->fit = (UwFit)f; g_changed = true; }
         } else {
             fx_editor(ui_fmt("bgfx-%d", w), &bg->effect, bg->fx, bg->fx_colors, false);
+            fx_code_row(ui_fmt("bgfx-code-%d", w), bg->fx_code != NULL, (int)w, NULL);
             save_preset_button("sp-bgfx", "存为特效预设…", SP_EFFECT, NULL, (int)w);
         }
         ui_section_end();
@@ -397,6 +513,85 @@ static void wall_inspector(UwWallId w) {
     }
 }
 
+/* ---- image editing: cut out, recolour, crop, flip, colour ------------------------------------------------------ */
+static void image_edit_section(UwLayer *l) {
+    if (!ui_section_begin("ly-sec-imgedit", "图片编辑", ICON_WAND_SPARKLES, true)) return;
+    static UwColor s_tint = { 1, 1, 1, 1 };
+    static f32 s_tol = 0.12f;
+    static char s_msg[200];
+    static UwId s_msg_layer;
+    UwImgAdj *a = &l->adjust;
+    UwId id;
+    snprintf(id, UW_ID_LEN, "%s", l->id);
+    int cut = -1;                         /* run after the section is closed: the cut-out replaces the layer's image */
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        if (ui_button_sized("ie-cut", ICON_ERASER, "一键去除背景", UI_BTN_ACCENT_SOFT, -1, 30)) cut = 0;
+        ui_help("ie-cut-help", "自动判断：图片四周是同一种颜色（白底、黑底、单色底的 Logo 和产品图）时按颜色去除，边缘干净；\n"
+                               "背景复杂（照片、人物）时用本机的 AI 抠图模型。\n"
+                               "结果是一张带透明背景的新图片，原图仍在素材里；不满意按 Ctrl+Z 撤销。下面可以指定方式和容差重做。");
+    }
+    if (s_msg[0] && !strcmp(s_msg_layer, l->id)) ui_text(s_msg, FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        if (ui_button_sized("ie-cut-c", NULL, "按纯色去除", UI_BTN_SECONDARY, -1, 26)) cut = 1;
+        if (ui_button_sized("ie-cut-a", NULL, "AI 抠图", UI_BTN_SECONDARY, -1, 26)) cut = 2;
+    }
+    {
+        f32 t = s_tol * 100.0f;
+        ui_prop_help("按纯色去除时，和背景颜色相差多少以内算背景。背景没去干净就调大，主体被吃掉就调小。");
+        ui_prop_begin("容差");
+        if (ui_slider("ie-tol", &t, 2, 45, 12, "%.0f%%")) s_tol = t / 100.0f;
+        ui_prop_end();
+    }
+    ui_separator(false);
+    /* recolour */
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        if (ui_button_sized("ie-tint", ICON_PAINT_BUCKET, "一键换色", UI_BTN_ACCENT_SOFT, -1, 30)) { editor_layer_recolor(id, s_tint, 1.0f, -1); g_changed = true; }
+        if (ui_color_button("ie-tint-c", &s_tint) && a->tint_amount > 0) { a->tint = s_tint; g_changed = true; }
+        ui_help("ie-tint-help", "把图片换成右边选的颜色。带透明背景的图片（Logo、图标）整体换成这个颜色；照片则着色并保留明暗。\n"
+                                "换色后可以在下面调整强度和方式，强度调到 0 即恢复原色。");
+    }
+    if (a->tint_amount > 0) {
+        static const char *tm[] = { "整体换色", "着色（保留明暗）" };
+        int m = a->tint_mode ? 1 : 0;
+        if (ui_segmented("ie-tint-m", &m, tm, NULL, 2)) { a->tint_mode = m; g_changed = true; }
+        color("ie-tint-cur", "颜色", &a->tint);
+        slider("ie-tint-a", "换色强度", &a->tint_amount, 0, 1, 1, "%.2f");
+    }
+    ui_separator(false);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+        if (ui_button_sized("ie-fh", ICON_FLIP_HORIZONTAL, "水平翻转", a->flip_h ? UI_BTN_ACCENT_SOFT : UI_BTN_SECONDARY, -1, 28)) { a->flip_h = !a->flip_h; g_changed = true; }
+        if (ui_button_sized("ie-fv", ICON_FLIP_VERTICAL, "垂直翻转", a->flip_v ? UI_BTN_ACCENT_SOFT : UI_BTN_SECONDARY, -1, 28)) { a->flip_v = !a->flip_v; g_changed = true; }
+    }
+    slider("ie-br", "亮度", &a->brightness, -1, 1, 0, "%.2f");
+    slider("ie-co", "对比度", &a->contrast, -1, 1, 0, "%.2f");
+    slider("ie-sa", "饱和度", &a->saturation, -1, 1, 0, "%.2f");
+    slider("ie-hu", "色相", &a->hue, -180, 180, 0, "%.0f°");
+    row_toggle("ie-inv", "反色", &a->invert, false);
+    slider("ie-rad", "圆角", &a->radius, 0, 0.5f, 0, "%.2f");
+    ui_separator(false);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        ui_icon(ICON_CROP, 14, g_theme.text2);
+        ui_text("裁切", FONT_MEDIUM, UI_FS_LABEL, g_theme.text2);
+        ui_help("ie-crop-help", "从四边各裁掉一部分（占图片宽 / 高的比例）。裁切不改动素材，随时可以调回 0。\n"
+                                "裁切后图片按图层的「完整 / 铺满 / 拉伸」方式放进图层的框里；需要时再调整图层的宽度和高度。");
+    }
+    slider("ie-cl", "左", &a->crop_l, 0, 0.9f, 0, "%.2f");
+    slider("ie-cr", "右", &a->crop_r, 0, 0.9f, 0, "%.2f");
+    slider("ie-ct", "上", &a->crop_t, 0, 0.9f, 0, "%.2f");
+    slider("ie-cb", "下", &a->crop_b, 0, 0.9f, 0, "%.2f");
+    static const UwImgAdj none;
+    if (memcmp(a, &none, sizeof none) && ui_button_sized("ie-reset", ICON_ROTATE_CCW, "还原图片（清除全部编辑）", UI_BTN_GHOST, -1, 28)) { *a = none; g_changed = true; }
+    ui_section_end();
+    if (cut >= 0) {                       /* l / a are stale after this */
+        char err[240] = "", sum[160] = "";
+        if (editor_layer_cutout(id, cut, cut ? s_tol : 0, sum, sizeof sum, err, sizeof err)) {
+            snprintf(s_msg, sizeof s_msg, "%s", sum);
+            if (!cut) ui_toast(UI_TOAST_SUCCESS, "已去除背景：%s", sum);
+        } else { snprintf(s_msg, sizeof s_msg, "%s", err); ui_toast(UI_TOAST_ERROR, "%s", err); }
+        snprintf(s_msg_layer, UW_ID_LEN, "%s", id);
+    }
+}
+
 /* ---- clip ---------------------------------------------------------------------------------------------------- */
 static void clip_inspector(UwClip *c, int idx) {
     UwProject *p = E->proj;
@@ -412,6 +607,9 @@ static void clip_inspector(UwClip *c, int idx) {
             ui_text(a && a->name ? a->name : "缺失的素材", FONT_MEDIUM, UI_FS_BODY, g_theme.text);
             if (a) ui_text(ui_fmt("%d×%d · %.2f fps · %s", a->info.width, a->info.height, a->info.fps, a->info.vcodec), FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
         }
+    }
+    CLAY({ .layout = { .padding = UI_PAD(14, 14, 4, 4), .sizing = { UI_GROW_X, UI_FIT } } }) {
+        if (ui_button_sized("cl-aitpl", ICON_SPARKLES, "AI 按这段视频定制模板", UI_BTN_ACCENT_SOFT, -1, 30)) ai_panel_custom_template(NULL, NULL, 1);
     }
     if (ui_section_begin("cl-fit", "中墙画面", ICON_RECTANGLE_HORIZONTAL, true)) {
         /* fit inside the video frame (or the clip's own rectangle) */
@@ -430,6 +628,24 @@ static void clip_inspector(UwClip *c, int idx) {
         if (!c->own_frame && car > 0 && fabsf(car - frame_ar) > 0.02f * frame_ar)
             hint(ui_fmt("这段视频是 %s，画面框是 %s：完整 = 两侧留出填充，铺满 = 裁掉一部分，拉伸 = 变形填满；也可以给这段设置独立的位置与大小。",
                         ratio_label(car), ratio_label(frame_ar)));
+        if (!c->own_frame && car > 0 && fabsf(car - frame_ar) > 0.02f * frame_ar) {
+            bool adapt = p->bars_follow == 1 && !c->bars_keep, was = adapt;
+            ui_prop_help("打开后，播放到这一段时中墙两侧区域会变宽或变窄，贴合这段视频的实际画面（不再用模糊延伸填充）。\n"
+                         "过渡的方式、时长和曲线在「视频画面框」或两侧区域的属性里设置，对整个项目生效。");
+            row_toggle("cl-bars", "两侧区域贴合这段的比例", &adapt, false);
+            ui_prop_help_flush();
+            if (adapt != was) {
+                if (adapt) {
+                    if (p->bars_follow != 1) {     /* first use: only this clip adapts, the others stay as they were */
+                        p->bars_follow = 1;
+                        if (p->bars_trans_dur < 0.05f) p->bars_trans_dur = 0.8f;
+                        for (size_t i = 0; i < uw_vec_len(p->clips); i++) p->clips[i].bars_keep = true;
+                    }
+                    c->bars_keep = false;
+                } else c->bars_keep = true;
+                g_changed = true;
+            }
+        }
         bool own = c->own_frame;
         row_toggle("cl-own", "使用独立的位置与大小", &own, false);
         if (own != c->own_frame) {
@@ -458,17 +674,84 @@ static void clip_inspector(UwClip *c, int idx) {
     if (ui_section_begin("cl-audio", "声音与转场", ICON_VOLUME_2, true)) {
         slider("cl-vol", "音量", &c->volume, 0, 2, 1, "%.2f");
         row_toggle("cl-mute", "静音", &c->muted, false);
-        static const char *trs[] = { "硬切", "交叉淡化", "黑场过渡" };
-        int tr = (int)c->transition;
+        static const char *trs[] = { "硬切", "交叉淡化（仅中墙）", "黑场过渡（仅中墙）", "全屏切屏（三面墙一起）" };
+        bool screen = c->screen_fx[0] || c->screen_code;
+        int tr = screen ? 3 : (int)c->transition;
+        ui_prop_help("切到下一段时怎样过渡。\n前三种只作用于中墙的视频，左右墙不动。\n"
+                     "全屏切屏：整张画布（视频 + 三面墙的设计）一起过渡到下一段；下一段用了另一套场景时，墙面设计也在这个过渡里换过去。");
         ui_prop_begin("转场");
-        if (ui_dropdown("cl-tr", &tr, trs, 3)) { c->transition = (UwTransition)tr; g_changed = true; g_media = true; }
+        if (ui_dropdown("cl-tr", &tr, trs, 4)) {
+            if (tr == 3) editor_clip_set_screen_fx(c, c->screen_fx[0] ? c->screen_fx : "dissolve", c->screen_code);
+            else { c->screen_fx[0] = 0; c->screen_code = NULL; c->transition = (UwTransition)tr; }
+            g_changed = true;
+            g_media = true;
+        }
         ui_prop_end();
+        if (c->screen_fx[0] || c->screen_code) {
+            const char *names[40];
+            int nt = fxcode_transition_count(), cur = c->screen_code ? nt : UW_MAX(fxcode_transition_find(c->screen_fx), 0);
+            for (int i = 0; i < nt && i < 39; i++) names[i] = fxcode_transition_title(i);
+            names[nt] = "自定义（源码）";
+            ui_prop_begin("过渡效果");
+            if (ui_dropdown("cl-sfx", &cur, names, c->screen_code ? nt + 1 : nt)) { editor_clip_set_screen_fx(c, fxcode_transition_name(cur), NULL); g_changed = true; }
+            ui_prop_end();
+            CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                if (ui_button_sized("cl-sfx-code", ICON_CODE, c->screen_code ? "编辑源码（自定义过渡）" : "查看 / 修改源码…", c->screen_code ? UI_BTN_ACCENT_SOFT : UI_BTN_SECONDARY, -1, 28)) fx_code_open_transition(c->id);
+                if (ui_button_sized("cl-sfx-all", ICON_LIST_VIDEO, "全部片段…", UI_BTN_SECONDARY, 0, 28)) screen_fx_dialog_open();
+            }
+        }
         if (c->transition != UW_TR_CUT) {
             f32 d = (f32)c->transition_dur;
             ui_prop_begin("转场时长");
             if (ui_slider("cl-trd", &d, 0.1f, 5, 1, "%.1f s")) { c->transition_dur = d; g_changed = true; g_media = true; }
             ui_prop_end();
         }
+        ui_section_end();
+    }
+    if (ui_section_begin("cl-scene", "本段的墙面设计（场景）", ICON_LAYOUT_TEMPLATE, true)) {
+        ui_prop_help("每段视频可以有自己的一套墙面设计（左右墙、两侧区域的背景和图层），叫做场景。不设置时所有片段共用一套。\n"
+                     "新建后，播放头在这一段时，画布显示并编辑的就是这一段的场景：套模板、改文字都只影响它。\n"
+                     "配合「全屏切屏」转场，播到这一段时三面墙会连同视频一起换成它的设计。");
+        int ns = project_scene_count(p);
+        const char *names[33];
+        int cur = UW_MAX(project_clip_scene(p, c), 0);
+        if (ns) {
+            for (int i = 0; i < ns && i < 32; i++) names[i] = p->scenes[i].name;
+            ui_prop_begin("场景");
+            if (ui_dropdown("cl-scene-dd", &cur, names, UW_MIN(ns, 32))) {
+                snprintf(c->scene, UW_ID_LEN, "%s", cur == 0 ? "" : p->scenes[cur].id);
+                g_changed = true;
+                g_media = true;
+                editor_scene_select(cur);
+            }
+            ui_prop_end();
+            ui_prop_begin("名称");
+            if (ui_text_input("cl-scene-name", p->scenes[cur].name, sizeof p->scenes[cur].name, "场景名称")) g_changed = true;
+            ui_prop_end();
+        } else {
+            ui_prop_begin("场景");
+            ui_text("全部片段共用一套设计", FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+            ui_prop_end();
+        }
+        ui_prop_help_flush();
+        CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6) } }) {
+            if (ui_button_sized("cl-scene-new", ICON_PLUS, "为本段新建场景", UI_BTN_ACCENT_SOFT, -1, 30)) {
+                int si = editor_scene_new_for_clip(idx, ui_fmt("片段 %d 的场景", idx + 1));
+                editor_seek(project_clip_start(E->proj, idx) + 0.05);
+                ui_toast(UI_TOAST_SUCCESS, "已新建「%s」（当前设计的副本）。现在套模板、改内容只影响这一段", E->proj->scenes[si].name);
+                ui_section_end();
+                return;
+            }
+            if (ns && cur > 0 && ui_button_sized("cl-scene-del", ICON_TRASH_2, "删除这个场景", UI_BTN_GHOST, 0, 30)) {
+                editor_commit();
+                project_scene_remove(p, cur);
+                editor_changed(true);
+                editor_commit();
+                ui_section_end();
+                return;
+            }
+        }
+        if (ns && ui_button_sized("cl-scene-tpl", ICON_LAYOUT_GRID, "给这个场景套用模板…", UI_BTN_SECONDARY, -1, 28)) { editor_scene_select(cur); library_open_gallery(); }
         ui_section_end();
     }
     if (E->pro && ui_section_begin("cl-trim", "裁剪", ICON_SCISSORS, true)) {
@@ -762,19 +1045,19 @@ static void video_frame_section(void) {
     bool manual = project_video_frame_manual(p);
     UwRect F = project_video_frame(p);
     f32 par = project_primary_aspect(p);
-    ui_paragraph("vf-desc", manual ? "手动设置。所有片段放进这个框里（片段也可以单独设置位置）；中墙两侧区域填满框外的空间。"
-                                   : ui_fmt("自动：按第一段视频的比例（%s）放到最大。拖动画布上的虚线框或修改下面的数值即可调整。", ratio_label(par)),
-                 FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
-    if (rect_fields("vf", &F)) editor_set_video_frame_rect(F);
-    if (rect_actions("vf", &F, par)) editor_set_video_frame_rect(F);
-    if (manual && ui_button_sized("vf-reset", ICON_ROTATE_CCW, "一键还原（自动）", UI_BTN_ACCENT_SOFT, -1, 30)) editor_set_video_frame(NULL);
-    static const char *follow[] = { "跟随画面框", "跟随当前片段" };
-    int fm = UW_CLAMP(p->bars_follow, 0, 1);
-    ui_prop_begin("两侧区域");
-    if (ui_segmented("vf-follow", &fm, follow, NULL, 2)) { p->bars_follow = fm; g_changed = true; }
-    ui_prop_end();
-    ui_paragraph("vf-tip", "画布上：拖四角等比缩放（按住 Shift 自由缩放），拖四边改变宽或高，按住 Alt 以中心为基准；靠近中线、边缘和满高时会自动吸附。",
-                 FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(14, 14, 0, 2), .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+        ui_badge(manual ? "手动" : ui_fmt("自动 · %s", ratio_label(par)), g_theme.panel3, g_theme.text2);
+        ui_help("vf-desc", "自动：按第一段视频的比例放到最大。\n手动：所有片段放进这个框里（片段也可以单独设置位置）；中墙两侧区域填满框外的空间。\n"
+                           "调整：拖动画布上的虚线框，或修改下面的数值。拖四角等比缩放（按住 Shift 自由缩放），拖四边改变宽或高，"
+                           "按住 Alt 以中心为基准；靠近中线、边缘和满高时会自动吸附。");
+    }
+    if (!p->frame_lock) {
+        if (rect_fields("vf", &F)) editor_set_video_frame_rect(F);
+        if (rect_actions("vf", &F, par)) editor_set_video_frame_rect(F);
+        if (manual && ui_button_sized("vf-reset", ICON_ROTATE_CCW, "一键还原（自动）", UI_BTN_ACCENT_SOFT, -1, 30)) editor_set_video_frame(NULL);
+    } else hint(ui_fmt("已锁定：x %.0f · y %.0f · %.0f × %.0f px。画布上的虚线框不能再被拖动。", F.x, F.y, F.w, F.h));
+    { bool was = p->frame_lock; row_toggle("vf-lock", "锁定画面框（不能拖动）", &p->frame_lock, false); if (was != p->frame_lock) editor_commit(); }
+    bars_follow_props("vf");
     ui_section_end();
 }
 
@@ -790,7 +1073,7 @@ static void region_template_section(UwWallId w) {
         "换模板和编辑都不会改变本区域，防止误改。" };
     int m = UW_CLAMP((int)wl->mode, 0, 2);
     if (ui_segmented(ui_fmt("rmode-%d", (int)w), &m, modes, icons, 3)) { wl->mode = (UwRegionMode)m; g_changed = true; }
-    ui_paragraph(ui_fmt("rmode-d-%d-%d", (int)w, m), desc[m], FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+    ui_help(ui_fmt("rmode-d-%d", (int)w), ui_fmt("%s：%s\n%s：%s\n%s：%s", modes[0], desc[0], modes[1], desc[1], modes[2], desc[2]));
     if (wl->tpl_name[0]) ui_text(ui_fmt("当前模板：%s", wl->tpl_name), FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
     if (uw_vec_len(wl->content)) {
         char list[400] = "";
@@ -1064,8 +1347,8 @@ static void anim_editor(UwLayer *l) {
 }
 
 static void layer_inspector(UwLayer *l, UwWallId w) {
-    static const char *tn[] = { "图片图层", "文字图层", "视频图层", "动效图层", "形状图层" };
-    static const char *ti[] = { ICON_IMAGE, ICON_TYPE, ICON_FILM, ICON_SPARKLES, ICON_SQUARE };
+    static const char *tn[] = { "图片图层", "文字图层", "视频图层", "动效图层", "形状图层", "互动组件" };
+    static const char *ti[] = { ICON_IMAGE, ICON_TYPE, ICON_FILM, ICON_SPARKLES, ICON_SQUARE, ICON_MOUSE_POINTER_CLICK };
     HEADER(ti[l->type], tn[l->type], project_wall_name(w));
     if (locked_banner(w)) return;
     if (E->proj->walls[w].tpl_name[0]) {   /* the region follows a template: say what happens to this layer */
@@ -1097,6 +1380,7 @@ static void layer_inspector(UwLayer *l, UwWallId w) {
         slider("ly-h", "高度", &l->h, 8, 4000, 300, "%.0f px");
         ui_section_end();
     }
+    if (l->type == UW_LAYER_IMAGE) image_edit_section(l);
     if (l->type == UW_LAYER_SHAPE && ui_section_begin("ly-sec-shape", "形状", ICON_SQUARE, true)) {
         color("ly-shc", "填充", &l->shape_color);
         slider("ly-shr", "圆角", &l->shape_radius, 0, 400, 24, "%.0f px");
@@ -1106,9 +1390,16 @@ static void layer_inspector(UwLayer *l, UwWallId w) {
     }
     if (l->type == UW_LAYER_EFFECT && ui_section_begin("ly-sec-fx", "动效", ICON_SPARKLES, true)) {
         fx_editor("lyfx", &l->effect, l->fx, l->fx_colors, false);
+        fx_code_row("lyfx-code", l->fx_code != NULL, -1, l->id);
         slider("ly-w", "宽度", &l->w, 8, 8000, 400, "%.0f px");
         slider("ly-h", "高度", &l->h, 8, 4000, 300, "%.0f px");
         save_preset_button("sp-fx", "存为特效预设…", SP_EFFECT, l, -1);
+        ui_section_end();
+    }
+    if (l->type == UW_LAYER_SCRIPT && ui_section_begin("ly-sec-script", "互动组件", ICON_MOUSE_POINTER_CLICK, true)) {
+        if (editor_script_inspector(l, w)) g_changed = true;
+        slider("ly-w", "宽度", &l->w, 8, 16000, 1920, "%.0f px");
+        slider("ly-h", "高度", &l->h, 8, 4000, 1080, "%.0f px");
         ui_section_end();
     }
     if (ui_section_begin("ly-sec-xf", "位置与对齐", ICON_MOVE, true)) {
@@ -1133,6 +1424,11 @@ static void layer_inspector(UwLayer *l, UwWallId w) {
     }
     if (ui_section_begin("ly-sec-anim", "动画", ICON_WAND_SPARKLES, true)) {
         anim_editor(l);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            if (ui_button_sized("ly-anim-code", ICON_CODE, l->anim_code ? "编辑动画源码（自定义动画）" : "用代码写动画…", l->anim_code ? UI_BTN_ACCENT_SOFT : UI_BTN_SECONDARY, -1, 28)) fx_code_open_animation(l->id);
+            ui_help("ly-anim-code-help", "上面的入场、循环动画不够用时，可以用几行代码写自己的动画：绕圈、弹跳、抖动、按公式运动等。\n"
+                                         "代码在内置动画之后运行，只由时间决定，所以拖动时间轴和导出的结果一致。也可以让 AI 助手来写。");
+        }
         save_preset_button("sp-motion", "存为动效组合…", SP_MOTION, l, -1);
         ui_section_end();
     }
@@ -1142,8 +1438,10 @@ static void layer_inspector(UwLayer *l, UwWallId w) {
         f64 rel = UW_MAX(0.0, editor_time() - ls);
         static const char *pn[] = { "X 位置", "Y 位置", "缩放", "旋转", "不透明度" };
         f32 *vals[] = { &l->x, &l->y, &l->scale, &l->rotation, &l->opacity };
-        ui_paragraph("kf-hint", ui_fmt("移动播放头到某个时间，调整上面的属性后点 ◆ 记录关键帧（当前为图层开始后 %.2f 秒）。两个关键帧之间自动平滑过渡。", rel),
-                     FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(14, 14, 0, 0), .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            ui_badge(ui_fmt("图层开始后 %.2f 秒", rel), g_theme.panel3, g_theme.text2);
+            ui_help("kf-hint", "移动播放头到某个时间，调整上面的属性后点 ◆ 记录关键帧。\n两个关键帧之间自动平滑过渡。");
+        }
         for (int pi = 0; pi < UW_PROP_COUNT; pi++) {
             int nk = (int)uw_vec_len(l->keys[pi]);
             CLAY({ .layout = { .sizing = { UI_GROW_X, UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
@@ -1208,7 +1506,7 @@ static void layer_inspector(UwLayer *l, UwWallId w) {
 
 /* ---- asset ------------------------------------------------------------------------------------------------------ */
 static void asset_inspector(UwAsset *a) {
-    static const char *tn[] = { "视频素材", "图片素材", "音频素材", "字体" };
+    static const char *tn[] = { "视频素材", "图片素材", "音频素材", "字体", "互动脚本" };
     HEADER(ICON_FOLDER_OPEN, tn[a->type], NULL);
     CLAY({ .layout = { .padding = UI_PAD_ALL(14), .sizing = { UI_GROW_X, UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(8) } }) {
         int tw, th;
@@ -1242,6 +1540,45 @@ static void asset_inspector(UwAsset *a) {
     }
 }
 
+/* ---- the blur extension beside a clip's picture ------------------------------------------------------------ */
+#include "plugin_lib.h"
+#include "../compose/plugins.h"
+static void fill_area_inspector(UwClip *c, int idx) {
+    UwProject *p = E->proj;
+    HEADER(ICON_WAND_SPARKLES, "模糊扩展", ui_fmt("第 %d 段视频两边", idx + 1));
+    CLAY({ .layout = { .padding = UI_PAD(14, 14, 8, 4), .sizing = { UI_GROW_X, UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(6) } }) {
+        ui_paragraph("fa-intro", "视频画面没有填满画面框时，两边空出来的部分用视频本身的模糊画面填充。这里调它的样子，以及它和中墙两侧区域之间的分界怎样过渡。",
+                     FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.4f);
+        if (ui_button_sized("fa-clip", ICON_FILM, "选中这段视频", UI_BTN_GHOST, -1, 26)) editor_select(SEL_CLIP, UW_WALL_CENTER, c->id);
+    }
+    if (ui_section_begin("fa-look", "填充效果", ICON_WAND_SPARKLES, true)) {
+        row_toggle("fa-fo", "这一段单独设置（不跟随项目默认）", &c->fill_override, false);
+        if (c->fill_override) fill_editor("fa", &c->fill);
+        else {
+            hint("下面改的是项目默认的填充，所有没有单独设置的片段都会跟着变。");
+            fill_editor("fa-def", &p->fill);
+        }
+        ui_section_end();
+    }
+    if (ui_section_begin("fa-edge", "与两侧区域的边界", ICON_BLEND, true)) {
+        UwPlugin *pl = editor_plugin_of_kind("border_blend");
+        if (!pl) {
+            hint("现在模糊扩展和两侧区域之间是一条硬边。「边界融合」插件让分界处柔和过渡（模糊、渐变或光带），作用于整张画面，所有片段都有效。");
+            if (ui_button_sized("fa-blend-on", ICON_BLEND, "开启边界融合", UI_BTN_ACCENT_SOFT, -1, 30)) {
+                UwPlugin b;
+                if (plugins_builtin_find("border_blend", &b)) { editor_commit(); editor_plugin_add(&b); editor_commit(); }
+            }
+        } else {
+            bool en = pl->enabled;
+            row_toggle("fa-blend-en", "边界融合", &en, false);
+            if (en != pl->enabled) { pl->enabled = en; editor_changed(false); }
+            if (pl->enabled) plugin_params_ui(pl, "fa");
+            hint("这些设置属于「边界融合」插件，对整个项目生效；在左侧「插件」页可以查看源码、调整顺序或让 AI 修改。");
+        }
+        ui_section_end();
+    }
+}
+
 static void inspector_dispatch(void) {
     UwWallId w;
     int ci;
@@ -1249,7 +1586,10 @@ static void inspector_dispatch(void) {
     UwClip *c = editor_sel_clip(&ci);
     UwTrackClip *tc = editor_sel_tclip();
     UwAsset *a = editor_sel_asset();
+    int fi = -1;
+    UwClip *fc = E->sel == SEL_FILL ? project_find_clip(E->proj, E->sel_id, &fi) : NULL;
     if (l) layer_inspector(l, w);
+    else if (fc) fill_area_inspector(fc, fi);
     else if (c) clip_inspector(c, ci);
     else if (tc) tclip_inspector(tc);
     else if (a) asset_inspector(a);
@@ -1271,6 +1611,7 @@ void editor_inspector(void) {
            .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
         inspector_dispatch();
     }
+    ui_scrollbar(CLAY_IDI("inspector", (int)E->sel));
     if (g_changed) editor_changed(g_media);
 }
 

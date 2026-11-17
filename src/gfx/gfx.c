@@ -13,6 +13,8 @@
 #include "shadow_ps.h"
 #include "fx_ps.h"
 #include "ambient_ps.h"
+#include "warp_ps.h"
+#include "xfade_ps.h"
 
 static GfxDevice g_device;
 GfxDevice *g_gfx = NULL;
@@ -115,6 +117,8 @@ bool gfx_init(bool debug_layer) {
     ok &= create_ps(GFX_PS_PRESENT, g_present_ps, sizeof g_present_ps);
     ok &= create_ps(GFX_PS_SHADOW, g_shadow_ps, sizeof g_shadow_ps);
     ok &= create_ps(GFX_PS_FX, g_fx_ps, sizeof g_fx_ps);
+    ok &= create_ps(GFX_PS_WARP, g_warp_ps, sizeof g_warp_ps);
+    ok &= create_ps(GFX_PS_XFADE, g_xfade_ps, sizeof g_xfade_ps);
     ok &= create_ps(GFX_PS_AMBIENT, g_ambient_ps, sizeof g_ambient_ps);
     if (!ok) return false;
 
@@ -436,6 +440,11 @@ void gfx_params_color(GfxParams *p, UwColor c) {
 
 void gfx_draw(GfxPixelShader ps, GfxBlend blend, GfxSampler samp,
               ID3D11ShaderResourceView *const *srvs, int nsrv, const GfxParams *p) {
+    gfx_draw_custom(g_gfx->ps[ps], blend, samp, srvs, nsrv, p);
+}
+
+void gfx_draw_custom(ID3D11PixelShader *shader, GfxBlend blend, GfxSampler samp,
+                     ID3D11ShaderResourceView *const *srvs, int nsrv, const GfxParams *p) {
     ID3D11DeviceContext *c = g_gfx->ctx;
     D3D11_MAPPED_SUBRESOURCE m;
     if (SUCCEEDED(ID3D11DeviceContext_Map(c, (ID3D11Resource *)g_gfx->cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
@@ -446,7 +455,7 @@ void gfx_draw(GfxPixelShader ps, GfxBlend blend, GfxSampler samp,
     ID3D11DeviceContext_IASetPrimitiveTopology(c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     ID3D11DeviceContext_VSSetShader(c, g_gfx->vs_quad, NULL, 0);
     ID3D11DeviceContext_VSSetConstantBuffers(c, 0, 1, &g_gfx->cb);
-    ID3D11DeviceContext_PSSetShader(c, g_gfx->ps[ps], NULL, 0);
+    ID3D11DeviceContext_PSSetShader(c, shader, NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, &g_gfx->cb);
     ID3D11DeviceContext_PSSetSamplers(c, 0, 1, &g_gfx->samp[samp]);
     ID3D11ShaderResourceView *views[4] = { 0 };

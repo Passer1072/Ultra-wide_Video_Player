@@ -1,0 +1,13 @@
+[
+  { "cmd": "analyze_video", "args": { "refresh": true } },
+  { "cmd": "inspect_video", "args": { "start": 2, "end": 8, "question": "这段在讲什么？" } },
+  { "cmd": "analyze_video", "args": {} },
+  { "cmd": "look_at", "args": { "region": "left", "question": "左墙的文字清楚吗？" } },
+  { "cmd": "look_at", "args": { "region": "corner_left", "time": 3 } },
+  { "cmd": "look_at", "args": { "rect": [6000, 100, 900, 500], "grid": true } },
+  { "cmd": "look_at", "args": { "region": "ceiling" }, "expect_fail": true },
+  { "cmd": "review_design", "args": {} },
+  { "cmd": "capture_video_still", "args": { "time": 3, "style": "blur", "name": "测试截图" } },
+  { "cmd": "apply_palette", "args": { "colors": ["#080F23", "#16243E", "#33465E", "#8AA5BC"], "regions": ["left", "right"] } },
+  { "cmd": "inspect_video", "args": { "question": "缺少时间" }, "expect_fail": true }
+]

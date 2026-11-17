@@ -20,6 +20,7 @@ typedef enum UwEventType {
     UW_EV_DPI_CHANGED,
     UW_EV_FOCUS,
     UW_EV_IME_COMPOSITION, /* text = current composition string (UTF-8), empty when ended */
+    UW_EV_TOUCH,           /* touch / pen contact (windows created with .touch): key = contact id, button = 0 down 1 move 2 up 3 cancel */
 } UwEventType;
 
 enum { UW_MOD_SHIFT = 1, UW_MOD_CTRL = 2, UW_MOD_ALT = 4 };
@@ -56,6 +57,7 @@ typedef struct UwWindowDesc {
     void *hit_user;
     bool start_maximized;
     int  min_w, min_h;
+    bool touch;               /* deliver touch / pen as UW_EV_TOUCH (multi-touch) instead of emulated mouse clicks */
 } UwWindowDesc;
 
 typedef struct UwWindow UwWindow;
@@ -75,6 +77,15 @@ void      uw_window_set_title(UwWindow *w, const char *utf8);
 void      uw_window_show_cursor(UwWindow *w, bool show);
 void      uw_window_set_cursor(UwWindow *w, int cursor);   /* 0 arrow 1 ibeam 2 hand 3 sizewe 4 sizens 5 sizeall 6 wait */
 void      uw_window_set_rect(UwWindow *w, int x, int y, int ww, int hh, bool borderless, bool topmost);
+void      uw_window_get_rect(UwWindow *w, int *x, int *y, int *ww, int *hh);   /* outer rect, screen px */
+/* True fullscreen = borderless over a whole monitor (m == NULL: the one the window is on). Leaving it restores the
+   placement the window had before; a window that was created borderless has none, then `fallback` (x, y, w, h) is
+   used (NULL: 80 % of the work area). */
+struct UwMonitor;
+void      uw_window_enter_fullscreen(UwWindow *w, const struct UwMonitor *m, bool topmost);
+void      uw_window_exit_fullscreen(UwWindow *w, const int *fallback);
+bool      uw_window_is_fullscreen(UwWindow *w);
+bool      uw_window_monitor(UwWindow *w, struct UwMonitor *out);               /* the monitor the window is on */
 void      uw_window_minimize(UwWindow *w);
 void      uw_window_toggle_maximize(UwWindow *w);
 void      uw_window_close(UwWindow *w);
@@ -88,6 +99,10 @@ void      uw_window_get_mouse(UwWindow *w, f32 *x, f32 *y);
 /* Clipboard (UTF-8). */
 char     *uw_clipboard_get(void);
 void      uw_clipboard_set(const char *utf8);
+/* files copied in Explorer (CF_HDROP): a vec of uw_alloc'ed UTF-8 paths, free with uw_free_paths; NULL when none */
+char    **uw_clipboard_files(void);
+/* a picture on the clipboard (screenshot, "copy image"): RGBA top-down, uw_free; false when none */
+bool      uw_clipboard_image(u8 **rgba, int *w, int *h);
 
 /* Monitors */
 typedef struct UwMonitor {

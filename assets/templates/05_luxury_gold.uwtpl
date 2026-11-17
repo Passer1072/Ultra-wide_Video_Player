@@ -225,6 +225,126 @@
      }
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.3,
+     0.5,
+     0.45,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FBBF24",
+     "#FDE68A",
+     "#B45309",
+     "#0F0904"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "臻于至善",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "slide_down",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "臻于至善",
+      "font": "Noto Sans SC",
+      "size": 104,
+      "weight": 900,
+      "color": "#FFF3C4",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 16,
+      "shadow_color": "#00000099",
+      "shadow_dx": 0,
+      "shadow_dy": 6,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C8902E"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "particles",
+    "fx": [
+     0.3,
+     0.5,
+     0.45,
+     0.6,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#FBBF24",
+     "#FDE68A",
+     "#B45309",
+     "#0F0904"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "PREMIUM",
+     "x": 420,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "PREMIUM",
+      "font": "Cinzel",
+      "size": 70,
+      "weight": 700,
+      "color": "#F5E7C6",
+      "letter_spacing": 14,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#C9A35B"
+     },
+     "role": "title"
+    }
+   ]
   }
  }
 }

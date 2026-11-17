@@ -290,13 +290,13 @@ static bool cmd_set_remote(ApiCall *c) {
 }
 
 static bool cmd_open_settings(ApiCall *c) {
-    static const char *tabs[] = { "venue", "output", "kiosk", "schedule", "remote", "ai", "about" };
+    static const char *tabs[] = { "venue", "output", "kiosk", "schedule", "remote", "ai", "local_ai", "about" };
     const char *t = api_str(c, "tab");
     int k = SET_TAB_VENUE;
     if (t) {
         k = -1;
         for (int i = 0; i < SET_TAB_COUNT; i++) if (!strcmp(t, tabs[i])) k = i;
-        if (k < 0) return api_fail(c, "tab 需要 venue / output / kiosk / schedule / remote / ai / about");
+        if (k < 0) return api_fail(c, "tab 需要 venue / output / kiosk / schedule / remote / ai / local_ai / about");
     }
     editor_open_settings(k);
     return true;
@@ -520,7 +520,7 @@ static const ApiCmd k_sys[] = {
     { "set_kiosk_settings", "展厅与系统", API_DANGER, "设置展厅模式：project 开机后播放的项目 (\"current\" 表示当前已保存的项目，或 list_recent_projects 中的路径)、library_dir 遥控可切换的项目库文件夹 (\"current_folder\" 为当前项目所在文件夹)、autostart 开机自动进入展厅模式、file_association=true 关联 .uwv 文件双击播放。", S("{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},\"library_dir\":{\"type\":\"string\"},\"autostart\":{\"type\":\"boolean\"},\"file_association\":{\"type\":\"boolean\"}}}"), cmd_set_kiosk },
     { "set_schedule", "展厅与系统", API_DANGER, "设置定时播放计划 (展厅模式下生效)：enabled、default_action 规则之外的时间 play / standby、default_project、rules (整体替换) 每条 {days: [1..7] 或 \"weekdays\"/\"weekend\"/\"everyday\", start \"HH:MM\", end \"HH:MM\" (可跨午夜), action play/standby, project \"current\" 或路径}。", S("{\"type\":\"object\",\"properties\":{\"enabled\":{\"type\":\"boolean\"},\"default_action\":{\"type\":\"string\",\"enum\":[\"play\",\"standby\"]},\"default_project\":{\"type\":\"string\"},\"rules\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"enabled\":{\"type\":\"boolean\"},\"days\":{},\"start\":{\"type\":\"string\"},\"end\":{\"type\":\"string\"},\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"standby\"]},\"project\":{\"type\":\"string\"}},\"required\":[\"start\",\"end\"]}}}}"), cmd_set_schedule },
     { "set_remote", "展厅与系统", API_DANGER, "设置局域网遥控 (手机浏览器控制展厅播放)：enabled、port (默认 8686)、pin 4~12 位数字 PIN 码。", S("{\"type\":\"object\",\"properties\":{\"enabled\":{\"type\":\"boolean\"},\"port\":{\"type\":\"integer\"},\"pin\":{\"type\":\"string\"}}}"), cmd_set_remote },
-    { "open_settings", "界面", API_UI, "打开设置对话框的某个分页给用户看：venue 场地配置 / output / kiosk / schedule / remote / ai / about。", S("{\"type\":\"object\",\"properties\":{\"tab\":{\"type\":\"string\",\"enum\":[\"venue\",\"output\",\"kiosk\",\"schedule\",\"remote\",\"ai\",\"about\"]}}}"), cmd_open_settings },
+    { "open_settings", "界面", API_UI, "打开设置对话框的某个分页给用户看：venue 场地配置 / output / kiosk / schedule / remote / ai / local_ai 本地 AI 组件（语音识别、文字识别模型的下载与管理）/ about。", S("{\"type\":\"object\",\"properties\":{\"tab\":{\"type\":\"string\",\"enum\":[\"venue\",\"output\",\"kiosk\",\"schedule\",\"remote\",\"ai\",\"local_ai\",\"about\"]}}}"), cmd_open_settings },
     { "list_recent_projects", "素材与文件", API_READ, "列出最近打开过的项目文件路径，以及当前项目路径。", NULL, cmd_recent },
     { "export_video", "导出", API_DANGER | API_UI, "把当前项目导出为视频文件。会弹出对话框让用户选择保存位置，导出在后台进行。format mp4 (默认) / mov / mkv / webm；codec hevc (默认，显卡硬件编码，画质最好) / h264 (兼容性最好，任何播放器都能打开) / av1 / prores (剪辑母版，需 mov) / vp9 (网页，需 webm)；scale 输出尺寸比例 (1 原尺寸，0.5 一半)；fps 25/30/50/60；start/end 导出范围 (秒)；audio 是否包含声音；bitrate_mbps (0 自动)。常用：展厅母版 = mp4+hevc+1；通用播放 = mp4+h264+0.5；剪辑 = mov+prores。", S("{\"type\":\"object\",\"properties\":{\"format\":{\"type\":\"string\",\"enum\":[\"mp4\",\"mov\",\"mkv\",\"webm\"]},\"scale\":{\"type\":\"number\"},\"fps\":{\"type\":\"integer\",\"enum\":[25,30,50,60]},\"codec\":{\"type\":\"string\",\"enum\":[\"hevc\",\"h264\",\"av1\",\"prores\",\"vp9\"]},\"start\":{\"type\":\"number\"},\"end\":{\"type\":\"number\"},\"audio\":{\"type\":\"boolean\"},\"bitrate_mbps\":{\"type\":\"integer\"}}}"), cmd_export },
     { "get_export_status", "导出", API_READ, "查看导出进度：running、progress (0~1)、eta_seconds、finished、failed、path。", NULL, cmd_export_status },

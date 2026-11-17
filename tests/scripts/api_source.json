@@ -1,0 +1,17 @@
+[
+  { "cmd": "get_effect_source", "args": {} },
+  { "cmd": "get_effect_source", "args": { "effect": "plexus" } },
+  { "cmd": "get_effect_source", "args": { "effect": "nothing" }, "expect_fail": true },
+  { "cmd": "set_effect_code", "args": { "wall": "left", "code": "col = base + undefined_thing;" }, "expect_fail": true },
+  { "cmd": "set_effect_code", "args": { "code": "col = base * 2.0;" }, "expect_fail": true },
+  { "cmd": "set_effect_code", "args": { "code": "col = base * 2.0;", "check_only": true } },
+  { "cmd": "set_effect_code", "args": { "wall": "left", "code": "float2 p = rot2(q, 0.5);\nfloat band = sin(p.x * (6.0 + density * 8.0) + time * 0.6 + fbm(q * 2.0) * 3.0);\ncol = base + palette(p.y * 0.3) * pow(saturate(band * 0.5 + 0.5), 6.0) * inten * 0.6;" } },
+  { "cmd": "set_effect_code", "args": { "wall": "right", "code": "float ring(float2 p, float r) { return smoothstep(0.02, 0.0, abs(length(p) - r)); }\n//@main\nfloat a = 0;\nfor (int k = 0; k < 6; k++) a += ring(q - float2(0.89, 0.5), frac(time * 0.1 + k / 6.0) * 0.9);\ncol = base + palette(q.x) * a * inten;" } },
+  { "cmd": "get_effect_source", "args": { "wall": "right" } },
+  { "cmd": "add_effect_layer", "args": { "wall": "left", "effect": "particles" } },
+  { "cmd": "set_effect_code", "args": { "wall": "left", "code": "" } },
+  { "cmd": "get_template_source", "args": { "name": "02_future_tech" } },
+  { "cmd": "get_template_source", "args": { "name": "no_such_template" }, "expect_fail": true },
+  { "cmd": "save_template_source", "args": { "name": "坏模板", "source": { "regions": { "top": {} } } }, "expect_fail": true },
+  { "cmd": "save_template_source", "args": { "name": "坏模板", "source": { "regions": { "left": { "bg": { "type": "effect", "fx_code": "col = nope;" } } } } }, "expect_fail": true }
+]

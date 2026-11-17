@@ -25,7 +25,10 @@ static void defaults(AppSettings *s) {
     s->sched_default = SCHED_STANDBY;
     s->ai_confirm_mode = 1;
     s->ai_max_steps = 30;
+    snprintf(s->ai_vision_model, sizeof s->ai_vision_model, "deepseek-flash");
     s->active_provider = 0;
+    s->player_volume = 1.0f;
+    s->player_drawer = true;
     /* DeepSeek official is preconfigured (the user only fills in the API key) */
     AiProvider *p = &s->providers[s->nproviders++];
     snprintf(p->id, sizeof p->id, "deepseek");
@@ -38,7 +41,7 @@ static void defaults(AppSettings *s) {
     p->nmodels = 2;
     p->reasoning = true;
     p->temperature = 0.3f;
-    p->max_tokens = 4096;
+    p->max_tokens = 8192;      /* thinking counts against it; writing effect code needs room */
     p->supports_tools = true;
     p->timeout_s = 120;
 }
@@ -117,6 +120,7 @@ void settings_load(void) {
             s->dark_theme = jb(r, "dark_theme", true);
             s->pro_mode = jb(r, "pro_mode", false);
             CPY(s->default_venue, js(r, "default_venue", ""));
+            CPY(s->live_peer, js(r, "live_peer", ""));
             yyjson_val *rec = yyjson_obj_get(r, "recent");
             size_t i, n;
             yyjson_val *it;
@@ -131,10 +135,29 @@ void settings_load(void) {
                 CPY(s->audio_device, js(o, "audio_device", ""));
                 s->hw_decode = jb(o, "hw_decode", true);
             }
+            s->start_mode = UW_CLAMP((int)jnum(r, "start_mode", 0), 0, 2);
+            s->file_open_mode = UW_CLAMP((int)jnum(r, "file_open_mode", 0), 0, 2);
+            s->assoc_nag_off = jb(r, "assoc_nag_off", false);
+            yyjson_val *pl = yyjson_obj_get(r, "player");
+            if (pl) {
+                s->player_repeat = UW_CLAMP((int)jnum(pl, "repeat", 0), 0, 2);
+                s->player_volume = (f32)UW_CLAMP(jnum(pl, "volume", 1.0), 0.0, 2.0);
+                s->player_view = UW_CLAMP((int)jnum(pl, "view", 0), 0, 1);
+                s->player_drawer = jb(pl, "drawer", true);
+                s->nplayer_files = 0;
+                yyjson_arr_foreach(yyjson_obj_get(pl, "files"), i, n, it)
+                    if (s->nplayer_files < MAX_PLAYER_FILES && yyjson_is_str(it)) CPY(s->player_files[s->nplayer_files++], yyjson_get_str(it));
+            }
             yyjson_val *k = yyjson_obj_get(r, "kiosk");
             if (k) {
                 s->watchdog = jb(k, "watchdog", true);
                 CPY(s->kiosk_project, js(k, "project", ""));
+            }
+            yyjson_val *ap = yyjson_obj_get(r, "autoplay");
+            if (ap) {
+                CPY(s->autoplay_path, js(ap, "path", ""));
+                s->autoplay_repeat = UW_CLAMP((int)jnum(ap, "repeat", 0), 0, 1);
+                s->autoplay_mute = jb(ap, "mute", false);
                 CPY(s->library_dir, js(k, "library_dir", ""));
             }
             yyjson_val *sc = yyjson_obj_get(r, "schedule");
@@ -167,6 +190,8 @@ void settings_load(void) {
                 s->active_provider = (int)jnum(ai, "active", 0);
                 s->ai_confirm_mode = (int)jnum(ai, "confirm_mode", 1);
                 s->ai_max_steps = (int)jnum(ai, "max_steps", 30);
+                CPY(s->ai_vision_model, js(ai, "vision_model", "deepseek-flash"));
+                s->ai_vision_notice = yyjson_get_bool(yyjson_obj_get(ai, "vision_notice"));
                 yyjson_val *pa = yyjson_obj_get(ai, "providers");
                 if (yyjson_arr_size(pa)) {
                     s->nproviders = 0;
@@ -180,7 +205,8 @@ void settings_load(void) {
                         CPY(p->model, js(it, "model", ""));
                         CPY(p->proxy, js(it, "proxy", ""));
                         p->temperature = (f32)jnum(it, "temperature", 0.3);
-                        p->max_tokens = (int)jnum(it, "max_tokens", 4096);
+                        p->max_tokens = (int)jnum(it, "max_tokens", 8192);
+                        if (p->max_tokens == 4096) p->max_tokens = 8192;   /* the old default: too small once the model thinks before writing code */
                         p->supports_tools = jb(it, "supports_tools", true);
                         p->supports_vision = jb(it, "supports_vision", false);
                         p->reasoning = jb(it, "reasoning", false);
@@ -200,7 +226,11 @@ void settings_load(void) {
         yyjson_doc_free(d);
         uw_free(data);
     }
-    g_settings.autostart = sys_get_autostart();
+    {
+        int am = sys_get_autostart_mode();
+        g_settings.autostart = am == 1;
+        g_settings.autoplay_on = am == 2;
+    }
     uw_free(path);
     uw_free(dir);
 }
@@ -212,9 +242,22 @@ bool settings_save(void) {
     yyjson_mut_obj_add_bool(d, r, "dark_theme", s->dark_theme);
     yyjson_mut_obj_add_bool(d, r, "pro_mode", s->pro_mode);
     yyjson_mut_obj_add_strcpy(d, r, "default_venue", s->default_venue);
+    yyjson_mut_obj_add_strcpy(d, r, "live_peer", s->live_peer);
     yyjson_mut_val *rec = yyjson_mut_arr(d);
     for (int i = 0; i < s->nrecent; i++) yyjson_mut_arr_add_strcpy(d, rec, s->recent[i]);
     yyjson_mut_obj_add_val(d, r, "recent", rec);
+    yyjson_mut_obj_add_int(d, r, "start_mode", s->start_mode);
+    yyjson_mut_obj_add_int(d, r, "file_open_mode", s->file_open_mode);
+    yyjson_mut_obj_add_bool(d, r, "assoc_nag_off", s->assoc_nag_off);
+    yyjson_mut_val *pl = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_int(d, pl, "repeat", s->player_repeat);
+    yyjson_mut_obj_add_real(d, pl, "volume", s->player_volume);
+    yyjson_mut_obj_add_int(d, pl, "view", s->player_view);
+    yyjson_mut_obj_add_bool(d, pl, "drawer", s->player_drawer);
+    yyjson_mut_val *pf = yyjson_mut_arr(d);
+    for (int i = 0; i < s->nplayer_files; i++) yyjson_mut_arr_add_strcpy(d, pf, s->player_files[i]);
+    yyjson_mut_obj_add_val(d, pl, "files", pf);
+    yyjson_mut_obj_add_val(d, r, "player", pl);
     yyjson_mut_val *o = yyjson_mut_obj(d);
     yyjson_mut_obj_add_int(d, o, "monitor", s->monitor);
     yyjson_mut_obj_add_bool(d, o, "custom_rect", s->custom_rect);
@@ -229,6 +272,11 @@ bool settings_save(void) {
     yyjson_mut_obj_add_strcpy(d, k, "project", s->kiosk_project);
     yyjson_mut_obj_add_strcpy(d, k, "library_dir", s->library_dir);
     yyjson_mut_obj_add_val(d, r, "kiosk", k);
+    yyjson_mut_val *ap = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_strcpy(d, ap, "path", s->autoplay_path);
+    yyjson_mut_obj_add_int(d, ap, "repeat", s->autoplay_repeat);
+    yyjson_mut_obj_add_bool(d, ap, "mute", s->autoplay_mute);
+    yyjson_mut_obj_add_val(d, r, "autoplay", ap);
     yyjson_mut_val *sc = yyjson_mut_obj(d);
     yyjson_mut_obj_add_bool(d, sc, "enabled", s->sched_enabled);
     yyjson_mut_obj_add_str(d, sc, "default_action", s->sched_default == SCHED_PLAY ? "play" : "standby");
@@ -258,6 +306,8 @@ bool settings_save(void) {
     yyjson_mut_obj_add_int(d, ai, "active", s->active_provider);
     yyjson_mut_obj_add_int(d, ai, "confirm_mode", s->ai_confirm_mode);
     yyjson_mut_obj_add_int(d, ai, "max_steps", s->ai_max_steps);
+    yyjson_mut_obj_add_strcpy(d, ai, "vision_model", s->ai_vision_model);
+    yyjson_mut_obj_add_bool(d, ai, "vision_notice", s->ai_vision_notice);
     yyjson_mut_val *pa = yyjson_mut_arr(d);
     for (int i = 0; i < s->nproviders; i++) {
         AiProvider *p = &s->providers[i];
@@ -320,14 +370,16 @@ static const wchar_t *RUN_NAME = L"UltraWallKiosk";
 
 static void exe_path(wchar_t *out, DWORD n) { GetModuleFileNameW(NULL, out, n); }
 
-bool sys_set_autostart(bool on) {
+bool sys_set_autostart(bool on) { return sys_set_autostart_mode(on ? 1 : 0); }
+
+bool sys_set_autostart_mode(int mode) {
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) return false;
     LONG r;
-    if (on) {
+    if (mode) {
         wchar_t exe[MAX_PATH], cmd[MAX_PATH + 32];
         exe_path(exe, MAX_PATH);
-        swprintf(cmd, MAX_PATH + 32, L"\"%s\" --kiosk", exe);
+        swprintf(cmd, MAX_PATH + 32, L"\"%s\" %s", exe, mode == 2 ? L"--autoplay" : L"--kiosk");
         r = RegSetValueExW(k, RUN_NAME, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
     } else {
         r = RegDeleteValueW(k, RUN_NAME);
@@ -337,12 +389,17 @@ bool sys_set_autostart(bool on) {
     return r == ERROR_SUCCESS;
 }
 
-bool sys_get_autostart(void) {
+bool sys_get_autostart(void) { return sys_get_autostart_mode() == 1; }
+
+int sys_get_autostart_mode(void) {
     HKEY k;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return false;
-    bool on = RegQueryValueExW(k, RUN_NAME, NULL, NULL, NULL, NULL) == ERROR_SUCCESS;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return 0;
+    wchar_t buf[MAX_PATH + 64] = { 0 };
+    DWORD n = sizeof buf - sizeof(wchar_t), type = 0;
+    LSTATUS r = RegQueryValueExW(k, RUN_NAME, NULL, &type, (BYTE *)buf, &n);
     RegCloseKey(k);
-    return on;
+    if (r != ERROR_SUCCESS) return 0;
+    return wcsstr(buf, L"--autoplay") ? 2 : 1;
 }
 
 static bool set_reg_str(HKEY root, const wchar_t *path, const wchar_t *name, const wchar_t *val) {
@@ -361,14 +418,45 @@ bool sys_register_file_assoc(void) {
     swprintf(buf, MAX_PATH + 64, L"\"%s\",0", exe);
     ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\DefaultIcon", NULL, buf);
     ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell", NULL, L"open");
-    ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\open", NULL, L"全屏播放");
+    /* open = the program decides (asks 编辑 / 播放, or the remembered choice); play / edit are explicit right-click entries */
+    ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\open", NULL, L"打开");
     swprintf(buf, MAX_PATH + 64, L"\"%s\" \"%%1\"", exe);
     ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\open\\command", NULL, buf);
+    ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\play", NULL, L"全屏播放");
+    swprintf(buf, MAX_PATH + 64, L"\"%s\" --player \"%%1\"", exe);
+    ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\play\\command", NULL, buf);
     ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\edit", NULL, L"在编辑器中打开");
     swprintf(buf, MAX_PATH + 64, L"\"%s\" --edit \"%%1\"", exe);
     ok &= set_reg_str(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\edit\\command", NULL, buf);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
     return ok;
+}
+
+char *sys_file_assoc_target(void) {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Classes\\UltraWall.Project\\shell\\open\\command", 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return NULL;
+    wchar_t buf[MAX_PATH * 2] = { 0 };
+    DWORD n = sizeof buf - sizeof(wchar_t), type = 0;
+    LSTATUS r = RegQueryValueExW(k, NULL, NULL, &type, (BYTE *)buf, &n);
+    RegCloseKey(k);
+    if (r != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ)) return NULL;
+    wchar_t *s = buf, *e;
+    if (*s == L'"') { s++; e = wcschr(s, L'"'); }
+    else e = wcschr(s, L' ');
+    if (e) *e = 0;
+    return uw_wide_to_utf8(s);
+}
+
+bool sys_file_assoc_elsewhere(void) {
+    char *t = sys_file_assoc_target();
+    if (!t) return false;
+    wchar_t exe[MAX_PATH];
+    exe_path(exe, MAX_PATH);
+    char *me = uw_wide_to_utf8(exe);
+    bool other = uw_stricmp(t, me) != 0;
+    uw_free(t);
+    uw_free(me);
+    return other;
 }
 
 bool sys_file_assoc_registered(void) {

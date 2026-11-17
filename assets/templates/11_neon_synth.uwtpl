@@ -145,6 +145,109 @@
      "role": "title"
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "dot_grid",
+    "fx": [
+     0.6,
+     0.8,
+     0.5,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#F472B6",
+     "#E879F9",
+     "#A855F7",
+     "#0B0420"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "箭头",
+     "asset": "lib:decor/dec_chevrons.png",
+     "x": 540,
+     "y": 540,
+     "w": 520,
+     "h": 150,
+     "fit": "contain",
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "pulse",
+     "loop_speed": 0.9,
+     "loop_amount": 0.5,
+     "blend": "screen",
+     "opacity": 1.0
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "dot_grid",
+    "fx": [
+     0.6,
+     0.8,
+     0.5,
+     0.9,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#F472B6",
+     "#E879F9",
+     "#A855F7",
+     "#0B0420"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "LEVEL UP",
+     "x": 420,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "LEVEL\nUP",
+      "font": "Orbitron",
+      "size": 84,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 8,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 24,
+      "shadow_color": "#E879F9E6",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
   }
  }
 }

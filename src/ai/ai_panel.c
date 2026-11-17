@@ -8,12 +8,143 @@
 #include "ai_sessions.h"
 #include "../platform/window.h"
 #include <time.h>
+#include "../app/settings.h"
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
 
 
 static char g_input[4096];
+
+/* ---- attachments: files and pictures pasted / dropped / picked for the next message ------------------------------ */
+#include "../platform/dialogs.h"
+#include "stb_image_write.h"
+typedef struct Attach { char path[600]; char name[128]; int kind; i64 size; int w, h; } Attach;   /* kind: 0 image, 1 media, 2 text, 3 other */
+static Attach *g_att;     /* vec */
+static bool g_sess_open;  /* the conversation list is unfolded */
+
+static void png_sink(void *ctx, void *data, int size) {
+    u8 **v = (u8 **)ctx;
+    for (int i = 0; i < size; i++) uw_vec_push(*v, ((u8 *)data)[i]);
+}
+
+static bool ext_in(const char *p, const char *const *ext) { for (int i = 0; ext[i]; i++) if (uw_str_ends_with_ci(p, ext[i])) return true; return false; }
+static const char *const k_text_ext[] = { ".txt", ".md", ".csv", ".json", ".lua", ".hlsl", ".hlsli", ".uwplugin", ".uwtpl", ".uwvenue", ".srt", ".ass",
+                                          ".xml", ".html", ".htm", ".js", ".css", ".ini", ".log", ".yaml", ".yml", ".c", ".h", ".py", NULL };
+
+static void attach_add(const char *path) {
+    if (uw_vec_len(g_att) >= 12) { ui_toast(UI_TOAST_WARNING, "附件最多 12 个"); return; }
+    for (size_t i = 0; i < uw_vec_len(g_att); i++) if (!strcmp(g_att[i].path, path)) return;
+    Attach a;
+    memset(&a, 0, sizeof a);
+    snprintf(a.path, sizeof a.path, "%s", path);
+    snprintf(a.name, sizeof a.name, "%s", uw_path_filename(path));
+    a.size = uw_file_size(path);
+    if (a.size < 0) { ui_toast(UI_TOAST_ERROR, "无法读取 %s", a.name); return; }
+    a.kind = uw_is_media_ext(path, UW_FILES_IMAGE) ? 0 : uw_is_media_ext(path, UW_FILES_MEDIA) ? 1 : ext_in(path, k_text_ext) ? 2 : 3;
+    uw_vec_push(g_att, a);
+    g_sess_open = false;
+    ui_request_redraw();
+}
+
+void ai_panel_attach_files(char **paths, int n) {
+    for (int i = 0; i < n; i++) if (paths[i]) attach_add(paths[i]);
+}
+
+bool ai_panel_over(void) { return Clay_PointerOver(CLAY_ID("ai")); }
+
+/* a picture on the clipboard -> a PNG next to the other analysis files */
+static bool attach_clipboard_image(void) {
+    u8 *px;
+    int w, h;
+    if (!uw_clipboard_image(&px, &w, &h)) return false;
+    char *base = uw_localappdata_dir();
+    char *dir = uw_path_join(base, "attachments");
+    uw_mkdirs(dir);
+    time_t now = time(NULL);
+    struct tm tmv;
+    localtime_s(&tmv, &now);
+    char nm[64];
+    snprintf(nm, sizeof nm, "粘贴图片_%04d%02d%02d_%02d%02d%02d.png", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    char *path = uw_path_join(dir, nm);
+    /* stb writes by narrow path: encode to memory, then write the (unicode) file */
+    u8 *png = NULL;
+    bool ok = stbi_write_png_to_func(png_sink, &png, w, h, 4, px, w * 4) && uw_vec_len(png) && uw_write_file(path, png, uw_vec_len(png));
+    uw_vec_free(png);
+    if (ok) attach_add(path);
+    uw_free(px);
+    uw_free(path);
+    uw_free(dir);
+    uw_free(base);
+    return ok;
+}
+
+/* what the model gets about the attachments, and the line shown in the chat */
+static void attach_compose(UwStr *api, UwStr *shown) {
+    if (!uw_vec_len(g_att)) return;
+    uw_str_append(api, "\n\n[用户附带的文件]\n");
+    uw_str_append(shown, "附件：");
+    for (size_t i = 0; i < uw_vec_len(g_att); i++) {
+        Attach *a = &g_att[i];
+        uw_str_appendf(shown, "%s%s", i ? "、" : "", a->name);
+        if (a->kind == 0) {
+            uw_str_appendf(api, "- 图片「%s」：%s（%.0f KB）。看内容用 look_at {target:\"image\", path}；放到墙上先 import_files 导入。\n", a->name, a->path, a->size / 1024.0);
+        } else if (a->kind == 1) {
+            uw_str_appendf(api, "- 素材文件「%s」：%s（%.1f MB）。需要时用 import_files 导入。\n", a->name, a->path, a->size / 1048576.0);
+        } else if (a->kind == 2) {
+            void *data = NULL;
+            size_t n = 0;
+            if (uw_read_file(a->path, &data, &n)) {
+                size_t lim = 24 * 1024;
+                bool cut = n > lim;
+                size_t m = cut ? lim : n;
+                while (cut && m > 0 && (((u8 *)data)[m] & 0xC0) == 0x80) m--;       /* never in the middle of a character */
+                uw_str_appendf(api, "- 文本文件「%s」：%s%s。内容%s：\n```\n%.*s\n```\n", a->name, a->path,
+                               uw_str_ends_with_ci(a->path, ".uwplugin") ? "（插件文件，可以 import_plugin 导入）" : "",
+                               cut ? "（太长，只附了前 24 KB）" : "", (int)m, (const char *)data);
+                uw_free(data);
+            } else uw_str_appendf(api, "- 文件「%s」：%s（读取失败）\n", a->name, a->path);
+        } else {
+            uw_str_appendf(api, "- 文件「%s」：%s（%.1f MB，这种类型不能直接读取内容）\n", a->name, a->path, a->size / 1048576.0);
+        }
+    }
+}
+
+static bool send_now(void) {
+    UwStr api = { 0 }, shown = { 0 };
+    attach_compose(&api, &shown);
+    bool ok = ai_send_with(g_input, shown.ptr, api.ptr);
+    uw_free(api.ptr);
+    uw_free(shown.ptr);
+    if (ok) { g_input[0] = 0; uw_vec_free(g_att); g_att = NULL; }
+    return ok;
+}
+
+static void attach_row(void) {
+    if (!uw_vec_len(g_att)) return;
+    int del = -1;
+    CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(4) } }) {
+        for (size_t i = 0; i < uw_vec_len(g_att); i++) {
+            Attach *a = &g_att[i];
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(ui_dp(28)) }, .padding = UI_PAD(8, 4, 0, 0), .childGap = (uint16_t)ui_dp(6),
+                               .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
+                   .backgroundColor = ui_col(g_theme.panel2), .cornerRadius = UI_RADIUS_ALL(6), .border = { ui_col(g_theme.border), { 1, 1, 1, 1, 0 } } }) {
+                ui_icon(a->kind == 0 ? ICON_IMAGE : a->kind == 2 ? ICON_FILE_TEXT : ICON_FILE, 13, g_theme.accent);
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } }, .clip = { .horizontal = true } }) {
+                    ui_text(a->name, FONT_REGULAR, UI_FS_SMALL, g_theme.text);
+                }
+                ui_text(a->size >= 1048576 ? ui_fmt("%.1f MB", a->size / 1048576.0) : ui_fmt("%.0f KB", a->size / 1024.0 + 0.5), FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+                if (ui_icon_button_sized(ui_fmt("ai-att-x-%d", (int)i), ICON_X, "移除这个附件", false, 22, 12)) del = (int)i;
+            }
+        }
+    }
+    if (del >= 0) uw_vec_remove(g_att, (size_t)del);
+}
 static int g_last_count = -1;
 static size_t g_last_len;
 static bool g_stick_bottom = true;
+static int  g_snap_frames;            /* frames left in which the list is put back at its bottom */
+static bool g_live_reason_open;       /* the thinking of the answer in flight is unfolded */
 
 static const char *k_suggestions[] = {
     "把左墙设计成科技风的企业欢迎页",
@@ -116,8 +247,42 @@ static void paragraph_links(const char *id, const char *text, int style, f32 siz
 }
 
 /* ---- conversations ("会话") ----------------------------------------------------------------------------------- */
-static bool g_sess_open;
 void ai_panel_show_sessions(bool on) { g_sess_open = on; }
+void ai_panel_set_input(const char *text) { snprintf(g_input, sizeof g_input, "%s", text ? text : ""); g_sess_open = false; }
+
+void ai_panel_custom_template(const char *brand, const char *style, int variants) {
+    if (!uw_vec_len(E->proj->clips)) { ui_toast(UI_TOAST_WARNING, "播放列表里还没有视频，先把主视频加进来"); return; }
+    UwStr u = { 0 };
+    uw_str_append(&u, "请根据当前主视频，为左右墙和中墙两侧区域定制一套模板。");
+    if (brand && brand[0]) uw_str_appendf(&u, "单位 / 品牌名称：%s。", brand);
+    if (style && style[0]) uw_str_appendf(&u, "风格偏好：%s。", style);
+    if (variants >= 3) uw_str_append(&u, "请做 3 个方向明显不同的方案，分别保存为模板，最后保留你最推荐的一个在画布上。");
+    E->ai_open = true;
+    g_sess_open = false;
+    char why[256];
+    if (!g_settings.ai_vision_notice)
+        ui_toast(UI_TOAST_INFO, "AI 会收到从视频里挑出的十几张画面和讲话的文字稿；声音和画面文字的识别都在本机完成");
+    if (ai_ready(why, sizeof why) && !ai_busy()) {
+        if (ai_send(u.ptr)) { g_input[0] = 0; g_stick_bottom = true; }   /* (u: an example prompt) */
+    } else {
+        snprintf(g_input, sizeof g_input, "%s", u.ptr);
+        ui_toast(UI_TOAST_INFO, ai_busy() ? "AI 正在工作，已把请求放进输入框" : "先在「设置 › AI 助手」里填好 Key，请求已放进输入框");
+    }
+    uw_free(u.ptr);
+}
+
+/* the folder or picture a finished vision call left behind ("what the AI saw") */
+static bool call_seen_path(const AiCall *c, char *out, size_t n) {
+    if (!c->result || (strcmp(c->name, "analyze_video") && strcmp(c->name, "look_at") && strcmp(c->name, "inspect_video") && strcmp(c->name, "review_design"))) return false;
+    yyjson_doc *d = yyjson_read(c->result, strlen(c->result), 0);
+    yyjson_val *r = d ? yyjson_doc_get_root(d) : NULL;
+    if (yyjson_obj_get(r, "result")) r = yyjson_obj_get(r, "result");
+    const char *p = yyjson_get_str(yyjson_obj_get(r, "image_file"));
+    if (!p) p = yyjson_get_str(yyjson_obj_get(r, "storyboard_dir"));
+    if (p) snprintf(out, n, "%s", p);
+    if (d) yyjson_doc_free(d);
+    return p != NULL;
+}
 static char g_rename_id[24], g_rename_buf[64], g_del_id[24], g_drag_id[24];
 static f32  g_drag_y0;
 static bool g_dragging, g_just_dropped;   /* the release that ends a drag is not a click */
@@ -171,6 +336,7 @@ static void session_row(int i, const AiSessionInfo *s, int nrows) {
     } else if (st.clicked && !renaming && !g_dragging && !g_just_dropped && !gs.clicked) {
         ai_sessions_open(s->id);
         g_sess_open = false;
+        g_stick_bottom = true;
     }
     bool show_actions = st.hover_t > 0.05f || cur || renaming || !strcmp(g_del_id, s->id);
     UwColor bg = cur ? g_theme.accent_soft : ui_alpha(g_theme.panel3, st.hover_t * 0.8f);
@@ -253,9 +419,11 @@ static void sessions_view(void) {
     CLAY({ .id = CLAY_ID("ai-sessions"), .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM,
                                                      .padding = UI_PAD(10, 10, 10, 10), .childGap = (uint16_t)ui_dp(4) },
            .clip = { .vertical = true, .childOffset = Clay_GetScrollOffset() } }) {
-        if (ui_button_sized("ai-sess-new2", ICON_PLUS, "新建会话", UI_BTN_ACCENT_SOFT, -1, 32)) { ai_sessions_new(); g_sess_open = false; }
-        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(2, 2, 4, 2) } }) {
-            ui_paragraph("ai-sess-tip", "点击打开 · 双击重命名 · 拖动左侧把手调整顺序 · 会话链接可粘贴到对话中引用", FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.35f);
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {
+                if (ui_button_sized("ai-sess-new2", ICON_PLUS, "新建会话", UI_BTN_ACCENT_SOFT, -1, 32)) { ai_sessions_new(); g_sess_open = false; }
+            }
+            ui_help("ai-sess-help", "点击一个会话：打开它\n双击：重命名\n拖动左侧的把手：调整顺序\n链接按钮：复制会话链接，粘贴到对话里就能让 AI 参考那次对话");
         }
         for (int i = 0; i < n; i++) {
             if (drop == i) drop_line();
@@ -263,6 +431,7 @@ static void sessions_view(void) {
         }
         if (drop == n) drop_line();
     }
+    ui_scrollbar(CLAY_ID("ai-sessions"));
 }
 
 static void markdown(const char *idbase, const char *text, UwColor color) {
@@ -461,6 +630,25 @@ static void tool_card(int mi, int ci, AiCall *c) {
                 if (ui_button_sized(ui_fmt("aic-no-%d-%d", mi, ci), ICON_X, "拒绝", UI_BTN_SECONDARY, -1, 28)) ai_confirm(mi, ci, false);
             }
         }
+        if (c->state == CALL_RUNNING) {          /* a long job: what it is doing right now, and a way out */
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
+                CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } }, .clip = { .horizontal = true } }) {
+                    ui_text(c->progress[0] ? c->progress : "正在进行…", FONT_REGULAR, UI_FS_SMALL, g_theme.text2);
+                }
+                if (ui_button_sized(ui_fmt("aic-cancel-%d-%d", mi, ci), ICON_X, "取消", UI_BTN_SECONDARY, 0, 24)) ai_stop();
+            }
+            ui_request_redraw();
+        }
+        char seen[600];
+        if (c->state == CALL_OK && call_seen_path(c, seen, sizeof seen)) {
+            CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT } } }) {
+                if (ui_button_sized(ui_fmt("aic-seen-%d-%d", mi, ci), ICON_IMAGES, "AI 看到的画面", UI_BTN_GHOST, 0, 24)) {
+                    wchar_t *w = uw_utf8_to_wide(seen);
+                    uw_shell_open(w, NULL);
+                    uw_free(w);
+                }
+            }
+        }
         if (c->expanded && !confirm) {
             char buf[700];
             snprintf(buf, sizeof buf, "参数：%s", c->args ? c->args : "{}");
@@ -471,23 +659,51 @@ static void tool_card(int mi, int ci, AiCall *c) {
     }
 }
 
+/* Size of a piece of text in tokens. The provider only reports totals per request, so this is its own rule of thumb:
+   a Chinese character is about 0.6 token, an English letter about 0.3. */
+static int approx_tokens(const char *text) {
+    f64 t = 0;
+    for (const u8 *p = (const u8 *)text; *p; p++) {
+        if (*p < 0x80) t += 0.3;
+        else if ((*p & 0xC0) != 0x80) t += 0.6;
+    }
+    return (int)(t + 0.5);
+}
+
 static void reasoning_block(const char *id, const char *text, bool *open, bool live) {
     Clay_ElementId eid = ui_id(id);
     UiState s = ui_interact(eid, true);
     if (s.clicked && open) *open = !*open;
-    int chars = 0;
-    for (const char *p = text; *p;) { u32 cp; p += uw_utf8_decode(p, &cp); chars++; }
+    int tok = approx_tokens(text);
     CLAY({ .id = eid, .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(6), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
-        ui_icon(ICON_BRAIN, 13, g_theme.text3);
-        ui_text(live ? ui_fmt("正在思考… %d 字", chars) : ui_fmt("思考过程 · %d 字", chars), FONT_MEDIUM, UI_FS_SMALL, ui_mix(g_theme.text3, g_theme.text2, s.hover_t));
-        if (!live) ui_icon(open && *open ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 12, g_theme.text3);
+        ui_icon(ICON_BRAIN, 13, live ? g_theme.accent : g_theme.text3);
+        ui_text(live ? ui_fmt("正在思考… 约 %d Tokens", tok) : ui_fmt("思考过程 · 约 %d Tokens", tok), FONT_MEDIUM, UI_FS_SMALL,
+                ui_mix(g_theme.text3, g_theme.text2, s.hover_t));
+        ui_icon(open && *open ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 12, g_theme.text3);
     }
+    if (s.hovered) ui_set_cursor(2);
     if (open && *open) {
-        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .padding = UI_PAD(10, 4, 0, 0) },
+        CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(4), .padding = UI_PAD(10, 4, 0, 0) },
                .border = { ui_col(g_theme.border_strong), { 2, 0, 0, 0, 0 } } }) {
-            char *t = uw_strndup(text, UW_MIN(strlen(text), (size_t)4000));
-            ui_paragraph(ui_fmt("%s-t", id), t, FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
-            uw_free(t);
+            /* in flight: the latest part (it grows every frame); finished: all of it. One paragraph per line of the text. */
+            const char *p = text;
+            size_t n = strlen(text);
+            if (live && n > 2400) {
+                p = text + n - 2400;
+                while (((u8)*p & 0xC0) == 0x80) p++;
+                ui_text("…", FONT_REGULAR, UI_FS_SMALL, g_theme.text3);
+            }
+            for (int k = 0; *p && k < 400; ) {
+                const char *e = strchr(p, '\n');
+                size_t len = e ? (size_t)(e - p) : strlen(p);
+                if (len > 0) {
+                    char *t = uw_strndup(p, len);
+                    ui_paragraph(ui_fmt("%s-t%d", id, k++), t, FONT_REGULAR, UI_FS_SMALL, g_theme.text3, 1.45f);
+                    uw_free(t);
+                }
+                p += len;
+                if (*p == '\n') p++;
+            }
         }
     }
 }
@@ -564,14 +780,23 @@ void editor_ai_panel(f32 width_dp) {
     ai_stream_view(&sv);
     size_t total_len = (sv.content ? strlen(sv.content) : 0) + (sv.reasoning ? strlen(sv.reasoning) : 0) + (size_t)sv.ncalls;
     Clay_ScrollContainerData sd = Clay_GetScrollContainerData(list_id);
+    bool can_jump = false;
     if (sd.found && sd.scrollPosition) {
         f32 maxs = UW_MAX(0.0f, sd.contentDimensions.height - sd.scrollContainerDimensions.height);
         bool at_bottom = -sd.scrollPosition->y >= maxs - ui_dp(40);
-        if (count != g_last_count || total_len != g_last_len) {
-            if (g_stick_bottom || count != g_last_count) sd.scrollPosition->y = -maxs - ui_dp(400);
-        } else {
-            g_stick_bottom = at_bottom;
-        }
+        bool changed = count != g_last_count || total_len != g_last_len;
+        static char last_sess[24];
+        const char *cur_sess = ai_sessions_current();
+        bool other = cur_sess && strcmp(cur_sess, last_sess) != 0;
+        if (cur_sess) snprintf(last_sess, sizeof last_sess, "%s", cur_sess);
+        if (g_last_count <= 0 || count < g_last_count || other) { g_stick_bottom = true; if (other) changed = true; }   /* another conversation: show its end */
+        if (ui_mouse()->wheel_y > 0 && Clay_PointerOver(list_id)) { g_stick_bottom = false; g_snap_frames = 0; }   /* scrolling up to read */
+        else if (!changed && g_snap_frames == 0) g_stick_bottom = at_bottom;
+        if (changed && g_stick_bottom) g_snap_frames = 3;
+        /* Exactly the bottom as laid out last frame, repeated for a few frames until the new text is measured. (Going
+           past the bottom "to be safe" made the whole list jump up and back on every streamed token.) */
+        if (g_snap_frames > 0) { sd.scrollPosition->y = -maxs; g_snap_frames--; ui_request_redraw(); }
+        can_jump = !g_stick_bottom && maxs > ui_dp(40) && !at_bottom;
     }
     g_last_count = count;
     g_last_len = total_len;
@@ -623,7 +848,7 @@ void editor_ai_panel(f32 width_dp) {
         /* in-flight response */
         if (ai_state() == AI_REQUESTING) {
             CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = (uint16_t)ui_dp(8) } }) {
-                if (sv.reasoning && sv.reasoning[0]) reasoning_block("ai-live-r", sv.reasoning, NULL, true);
+                if (sv.reasoning && sv.reasoning[0]) reasoning_block("ai-live-r", sv.reasoning, &g_live_reason_open, true);
                 if (sv.content && sv.content[0]) markdown("ai-live", sv.content, g_theme.text);
                 for (int k = 0; k < sv.ncalls; k++) {
                     if (!sv.call_names[k][0]) continue;
@@ -641,6 +866,15 @@ void editor_ai_panel(f32 width_dp) {
         }
     }
     ai_free_stream_view(&sv);
+    if (!g_sess_open) {
+        if (ui_scrollbar(list_id)) { g_stick_bottom = false; g_snap_frames = 0; }
+        if (can_jump) {
+            CLAY({ .floating = { .attachTo = CLAY_ATTACH_TO_ELEMENT_WITH_ID, .parentId = list_id.id, .zIndex = 21,
+                                 .attachPoints = { CLAY_ATTACH_POINT_CENTER_BOTTOM, CLAY_ATTACH_POINT_CENTER_BOTTOM }, .offset = { 0, -ui_dp(10) } } }) {
+                if (ui_button_sized("ai-to-bottom", ICON_ARROW_DOWN, "回到底部", UI_BTN_SECONDARY, 0, 28)) { g_stick_bottom = true; g_snap_frames = 3; }
+            }
+        }
+    }
     /* input */
     char why[256];
     bool ready = ai_ready(why, sizeof why);
@@ -668,7 +902,14 @@ void editor_ai_panel(f32 width_dp) {
             }
         }
         bool submitted = false;
-        ui_text_area("ai-input", g_input, sizeof g_input, "描述你想要的效果，Enter 发送，Shift+Enter 换行", 44, 140, &submitted);
+        /* Ctrl+V of files (copied in Explorer) or of a picture (screenshot): attachments instead of text */
+        if (ui_has_focus("ai-input") && (ui_mods() & UW_MOD_CTRL) && ui_key_pressed('V')) {
+            char **files = uw_clipboard_files();
+            if (files) { ui_consume_key('V'); ai_panel_attach_files(files, (int)uw_vec_len(files)); uw_free_paths(files); }
+            else if (attach_clipboard_image()) ui_consume_key('V');
+        }
+        attach_row();
+        ui_text_area("ai-input", g_input, sizeof g_input, uw_vec_len(g_att) ? "说说要拿这些附件做什么，Enter 发送" : "描述你想要的效果，Enter 发送，Shift+Enter 换行；可以粘贴或拖入图片、文件", 44, 140, &submitted);
         CLAY({ .layout = { .sizing = { CLAY_SIZING_GROW(0), UI_FIT }, .childGap = (uint16_t)ui_dp(8), .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } } }) {
             /* display order 手动 / 自动 / 无需  <->  setting 2 / 1 / 0 */
             static const char *modes[] = { "手动审批", "自动审批", "无需审批" };
@@ -677,12 +918,16 @@ void editor_ai_panel(f32 width_dp) {
                 if (ui_segmented("ai-approval", &seg, modes, NULL, 3)) { g_settings.ai_confirm_mode = 2 - seg; settings_save(); }
             }
             ui_tooltip_for(CLAY_ID("ai-approval"), "手动审批：AI 的每个修改操作都需要你批准\n自动审批：常规编辑直接执行，保存、删除、导出、开机自启、定时计划、遥控等系统级操作需要你批准\n无需审批：全部直接执行（每轮修改仍可一键撤销）");
+            if (ui_icon_button("ai-attach", ICON_PAPERCLIP, "添加附件（图片、文档、视频…），也可以直接粘贴或拖进来", false)) {
+                char **fs = uw_dialog_open(E && E->win ? uw_window_hwnd(E->win) : NULL, "给 AI 的附件", UW_FILES_ANY, true);
+                if (fs) { ai_panel_attach_files(fs, (int)uw_vec_len(fs)); uw_free_paths(fs); }
+            }
             if (ai_busy()) {
                 if (ui_button_sized("ai-stop", ICON_SQUARE, "停止", UI_BTN_DANGER, 0, 30)) ai_stop();
             } else {
-                bool can = ready && g_input[0];
+                bool can = ready && (g_input[0] || uw_vec_len(g_att));
                 if ((ui_button_sized("ai-send", ICON_SEND, "发送", can ? UI_BTN_PRIMARY : UI_BTN_SECONDARY, 0, 30) || submitted) && can) {
-                    if (ai_send(g_input)) g_input[0] = 0;
+                    send_now();
                     g_stick_bottom = true;
                     g_sess_open = false;
                 }

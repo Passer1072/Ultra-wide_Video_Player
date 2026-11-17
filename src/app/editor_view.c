@@ -37,7 +37,9 @@ static UwColor wall_color(int w) {
 static const UwWallId k_hit_order[] = { UW_WALL_CENTER, UW_ZONE_BAR_RIGHT, UW_ZONE_BAR_LEFT, UW_WALL_RIGHT, UW_WALL_LEFT };
 
 /* ---- shared drag state ----------------------------------------------------------------------------- */
-typedef enum DragKind { DRAG_NONE, DRAG_SPLIT0, DRAG_SPLIT1, DRAG_MOVE, DRAG_SCALE, DRAG_ROTATE, DRAG_VRECT } DragKind;
+typedef enum DragKind { DRAG_NONE, DRAG_SPLIT0, DRAG_SPLIT1, DRAG_MOVE, DRAG_SCALE, DRAG_ROTATE, DRAG_VRECT, DRAG_CORNER0, DRAG_CORNER1, DRAG_LOCKED } DragKind;
+/* the lines of the panorama: which one a press / the pointer is on */
+typedef enum LineHit { LH_NONE, LH_SPLIT, LH_CORNER, LH_FRAME } LineHit;
 typedef enum VTarget { VT_NONE, VT_FRAME, VT_CLIP, VT_TCLIP } VTarget;
 static struct {
     DragKind kind;
@@ -50,6 +52,15 @@ static struct {
     int  vh;                  /* video rect handle: 0..3 corners (TL TR BR BL), 4..7 edges (L T R B), 8 move */
     VTarget vt;
     UwRect vr0;
+    LineHit lock_what;        /* DRAG_LOCKED: the locked line that was pressed */
+    int  lock_i;
+    LineHit hover;            /* line under the pointer (panorama), for the label */
+    int  hover_i;
+    int  hover_view;
+    bool click_pending;       /* DRAG_MOVE of a list-picked layer: a click without movement selects what is under the pointer */
+    bool moved;
+    f32  pcx, pcy;            /* canvas point of the press */
+    bool edge_hint;           /* focus view: "drag in the panorama to move to another wall" shown for this drag */
 } D;
 
 /* ---- video rectangle: the shared video frame, a clip's own frame or an overlay track clip ------------------- */
@@ -92,6 +103,66 @@ static void vtarget_set(VTarget k, UwRect r) {
     }
     default: break;
     }
+}
+
+static f32 to_sx(const ViewMap *m, f32 cx);
+
+/* where a clip's picture is drawn on the centre wall (canvas px) */
+static UwRect clip_picture_rect(const UwClip *c) {
+    const UwAsset *a = project_find_asset(E->proj, c->asset);
+    return project_clip_rect(E->proj, c, a && a->info.width > 0 ? a->info.width : 1920, a && a->info.height > 0 ? a->info.height : 1080);
+}
+
+/* the visible blur extension of a clip: the centre wall between the side areas, minus the picture (left / right parts) */
+static int fill_parts(const UwClip *c, UwRect out[2]) {
+    const UwProject *p = E->proj;
+    UwRect C = project_wall_rect(p, UW_WALL_CENTER), L = project_wall_rect(p, UW_ZONE_BAR_LEFT), Rb = project_wall_rect(p, UW_ZONE_BAR_RIGHT);
+    f32 xs = L.w > 0.5f ? L.x + L.w : C.x, xe = Rb.w > 0.5f ? Rb.x : C.x + C.w;
+    UwRect V = clip_picture_rect(c);
+    int n = 0;
+    if (V.x - xs > 1) out[n++] = (UwRect){ xs, C.y, V.x - xs, C.h };
+    if (xe - (V.x + V.w) > 1) out[n++] = (UwRect){ V.x + V.w, C.y, xe - (V.x + V.w), C.h };
+    return n;
+}
+
+/* the true corner guide under the pointer (-1: none or hidden; a locked one is still hit, so it can refuse the drag) */
+static int corner_at(const ViewMap *m, f32 mx, f32 my) {
+    const UwProject *p = E->proj;
+    if (p->corner_hide) return -1;
+    if (my < m->view.y - ui_dp(18) || my > m->view.y + m->view.h + ui_dp(6)) return -1;
+    for (int i = 0; i < 2; i++)
+        if (fabsf(mx - to_sx(m, (f32)project_corner_x(p, i))) < ui_dp(6)) return i;
+    return -1;
+}
+
+static int split_at(const ViewMap *m, f32 mx, f32 my) {
+    const UwProject *p = E->proj;
+    if (my < m->view.y - ui_dp(6) || my > m->view.y + m->view.h + ui_dp(6)) return -1;
+    for (int i = 0; i < 2; i++) if (fabsf(mx - to_sx(m, (f32)p->split[i])) < ui_dp(6)) return i;
+    return -1;
+}
+
+/* Which line a press at (mx, my) of the panorama takes. The split and the true corner are two separate lines that
+   often lie on top of each other: the split is taken at its white handle in the middle, the corner everywhere else
+   along the (orange, drawn on top) guide line and at its grip above the picture; elsewhere the split line itself. */
+static LineHit line_at(const ViewMap *m, f32 mx, f32 my, int *idx) {
+    int ci = corner_at(m, mx, my), si = split_at(m, mx, my);
+    bool on_pill = si >= 0 && fabsf(my - (m->view.y + m->view.h * 0.5f)) < ui_dp(16);
+    if (on_pill) { *idx = si; return LH_SPLIT; }
+    if (ci >= 0) { *idx = ci; return LH_CORNER; }
+    if (si >= 0) { *idx = si; return LH_SPLIT; }
+    return LH_NONE;
+}
+
+static bool line_locked(LineHit h) {
+    const UwProject *p = E->proj;
+    return h == LH_SPLIT ? p->split_lock : h == LH_CORNER ? p->corner_lock : h == LH_FRAME ? p->frame_lock : false;
+}
+
+static const char *line_name(LineHit h, int i) {
+    if (h == LH_SPLIT) return i ? "中墙 | 右墙 分界线" : "左墙 | 中墙 分界线";
+    if (h == LH_CORNER) return i ? "右侧真实转角" : "左侧真实转角";
+    return "视频画面框";
 }
 
 static void vhandle_pts(const ViewMap *m, UwRect r, f32 pts[8][2]) {
@@ -189,29 +260,45 @@ static bool layer_editable(UwWallId w) {
     return project_region_source(E->proj, w) == w;
 }
 
-/* hit test layers under the canvas point, topmost first */
+static f32 g_hit_slop = 6;     /* canvas px around a layer box that still hits it (set per view: 4 dp on screen) */
+
+/* the time at which a layer is judged for picking: entrance / exit animations count as finished (a layer that is
+   still fading in at the playhead can be clicked where it will be) */
+static f64 settled_time(const UwLayer *l, f64 t) {
+    f64 s, e;
+    project_layer_range(E->proj, l, &s, &e);
+    if (e <= s) e = 1e18;
+    if (t < s || t >= e) return t;
+    if (l->anim_in && t < s + l->in_dur) t = UW_MIN(s + l->in_dur + 0.01, e - 0.01);
+    if (l->anim_out && t > e - l->out_dur) t = UW_MAX(e - l->out_dur - 0.01, s);
+    return t;
+}
+
+/* hit test: the topmost visible layer whose painted area is under the canvas point (hidden, locked, see-through and
+   out-of-time layers let the click through; pictures test their transparency) */
 static UwLayer *hit_layer(f32 cx, f32 cy, UwWallId *out_wall) {
     LayerRes *res = composer_res(E->comp);
     f64 t = editor_time();
+    f32 slop = g_hit_slop;
     for (int hi = 0; hi < (int)UW_ARRAY_COUNT(k_hit_order); hi++) {
         int w = (int)k_hit_order[hi];
-        UwRect wr = project_wall_rect(E->proj, (UwWallId)w);
-        if (wr.w < 1 || !uw_rect_contains(wr, cx, cy) || !layer_editable((UwWallId)w)) continue;
+        UwRect wr = project_region_joined(E->proj, (UwWallId)w) ? project_join_rect_live(E->proj, (UwWallId)w) : project_wall_rect(E->proj, (UwWallId)w);
+        if (wr.w < 1 || !uw_rect_contains(wr, cx, cy) || !layer_editable((UwWallId)w) || editor_region_locked((UwWallId)w)) continue;
         UwLayer *ls = E->proj->walls[w].layers;
         for (int i = (int)uw_vec_len(ls) - 1; i >= 0; i--) {
             if (!ls[i].visible || ls[i].locked) continue;
             LayerQuad q;
-            layers_quad(res, E->proj, (UwWallId)w, &ls[i], t, 1, &q);
-            if (!q.visible) continue;
+            layers_quad(res, E->proj, (UwWallId)w, &ls[i], settled_time(&ls[i], t), 1, &q);
+            if (!q.visible || q.opacity <= 0.02f) continue;
             /* test in the layer's rotated frame */
             f32 a = -q.rot * UW_PI / 180.0f;
             f32 dx = cx - q.cx, dy = cy - q.cy;
             f32 rx = dx * cosf(a) - dy * sinf(a), ry = dx * sinf(a) + dy * cosf(a);
             f32 hw = q.w * q.scale * 0.5f, hh = q.h * q.scale * 0.5f;
-            if (fabsf(rx) <= hw + 6 && fabsf(ry) <= hh + 6) {
-                *out_wall = (UwWallId)w;
-                return &ls[i];
-            }
+            if (fabsf(rx) > hw + slop || fabsf(ry) > hh + slop) continue;
+            if (q.scale > 0.001f && !layers_hit_pixel(res, E->proj, &ls[i], rx / q.scale, ry / q.scale)) continue;
+            *out_wall = (UwWallId)w;
+            return &ls[i];
         }
     }
     return NULL;
@@ -228,6 +315,40 @@ static int wall_at(f32 cx) {
         if (cx >= r.x && cx < r.x + r.w) return w;
     }
     return -1;
+}
+
+static UwRect clip_picture_rect(const UwClip *c);
+
+/* a click on the canvas: the topmost visible layer under the point, else the region / the clip / the blur beside it */
+static UwLayer *canvas_pick(f32 cx, f32 cy) {
+    UwProject *p = E->proj;
+    UwWallId w;
+    UwLayer *l = hit_layer(cx, cy, &w);
+    if (l) {
+        editor_select(SEL_LAYER, w, l->id);
+        return l;
+    }
+    int w2 = wall_at(cx);
+    if (w2 < 0 || cy < 0 || cy > p->canvas_h) return NULL;
+    if (uw_region_is_bar(w2)) {
+        editor_select(SEL_WALL, (UwWallId)w2, NULL);
+        E->focus_wall = UW_WALL_CENTER;
+    } else if (w2 == UW_WALL_CENTER && uw_vec_len(p->clips)) {
+        PlaybackStatus st;
+        playback_status(E->pb, &st);
+        int ci = project_clip_at(p, st.time);          /* the clip on screen, not a decoder slot that may lag a seek */
+        if (ci < 0) ci = st.clip_index;
+        /* beside the picture: the blur extension (its own selection: its look and its border) */
+        UwRect V = ci >= 0 ? clip_picture_rect(&p->clips[ci]) : (UwRect){ 0 };
+        bool beside = ci >= 0 && V.w > 1 && (cx < V.x || cx > V.x + V.w || cy < V.y || cy > V.y + V.h);
+        if (beside) editor_select(SEL_FILL, UW_WALL_CENTER, p->clips[ci].id);
+        else if (ci >= 0) editor_select(SEL_CLIP, UW_WALL_CENTER, p->clips[ci].id);
+        else editor_select(SEL_WALL, (UwWallId)w2, NULL);
+        E->focus_wall = w2;
+    } else {
+        editor_select(SEL_WALL, (UwWallId)w2, NULL);
+    }
+    return NULL;
 }
 
 /* ---- overlays ------------------------------------------------------------------------------------------ */
@@ -300,6 +421,12 @@ static void canvas_gpu(UwRect r, ID3D11RenderTargetView *rtv, int rw, int rh, vo
     if (src.x + src.w > full.w) { f32 over = src.x + src.w - full.w; dst.w -= over * m.scale; src.w -= over; }
     composer_present_region(&E->canvas, rtv, rw, rh, dst, src);
     UW_UNUSED(rtv);
+    if (editor_ix_preview_active()) {            /* the picture only, framed in the accent colour */
+        uidraw_push_scissor(r);
+        uidraw_border((UwRect){ m.view.x - ui_dp(2), m.view.y - ui_dp(2), m.view.w + ui_dp(4), m.view.h + ui_dp(4) }, ui_alpha(g_theme.accent, 0.85f), ui_radius(ui_dp(3)), ui_dp(2));
+        uidraw_pop_scissor();
+        return;
+    }
 
     /* overlays (queued UI quads draw after this GPU pass), clipped to the visible canvas area */
     uidraw_push_scissor(r);
@@ -343,7 +470,8 @@ static void canvas_gpu(UwRect r, ID3D11RenderTargetView *rtv, int rw, int rh, vo
         }
         if (E->show_guides || selb) {
             int px = (int)ui_dp(10.5f);
-            const char *lab = custom ? (w == UW_ZONE_BAR_LEFT ? "左侧区域 · 自定义" : "右侧区域 · 自定义") : (w == UW_ZONE_BAR_LEFT ? "左侧区域 · 模糊延伸" : "右侧区域 · 模糊延伸");
+            const char *lab = project_region_joined(p, (UwWallId)w) ? (w == UW_ZONE_BAR_LEFT ? "左侧区域 · 与左墙联动" : "右侧区域 · 与右墙联动")
+                              : custom ? (w == UW_ZONE_BAR_LEFT ? "左侧区域 · 自定义" : "右侧区域 · 自定义") : (w == UW_ZONE_BAR_LEFT ? "左侧区域 · 模糊延伸" : "右侧区域 · 模糊延伸");
             f32 tw = font_measure(FONT_MEDIUM, px, lab, (int)strlen(lab), 0) + ui_dp(12);
             if (x1 - x0 > tw + 6) {
                 UwRect chip = { roundf((x0 + x1 - tw) * 0.5f), y1 - ui_dp(26), tw, ui_dp(18) };
@@ -357,10 +485,15 @@ static void canvas_gpu(UwRect r, ID3D11RenderTargetView *rtv, int rw, int rh, vo
         for (int i = 0; i < 2; i++) {
             f32 x = to_sx(&m, (f32)p->split[i]);
             bool hot = D.kind == (i == 0 ? DRAG_SPLIT0 : DRAG_SPLIT1);
-            uidraw_rect((UwRect){ x - ui_dp(1), m.view.y - ui_dp(6), ui_dp(2), m.view.h + ui_dp(12) }, g_theme.accent, ui_radius(1));
+            uidraw_rect((UwRect){ x - ui_dp(1), m.view.y - ui_dp(6), ui_dp(2), m.view.h + ui_dp(12) }, ui_alpha(g_theme.accent, p->split_lock ? 0.55f : 1.0f), ui_radius(1));
             UwRect h = { x - ui_dp(5), m.view.y + m.view.h * 0.5f - ui_dp(13), ui_dp(10), ui_dp(26) };
             uidraw_shadow(h, uw_rgba(0, 0, 0, 0.45f), ui_dp(5), ui_dp(3), 0, 0, ui_dp(1));
-            uidraw_rect(h, hot ? g_theme.accent : uw_hex(0xFFFFFF, 1), ui_radius(ui_dp(5)));
+            uidraw_rect(h, hot ? g_theme.accent : p->split_lock ? uw_hex(0x9AA3B2, 1) : uw_hex(0xFFFFFF, 1), ui_radius(ui_dp(5)));
+            if (p->split_lock) {
+                UwRect lk = { x - ui_dp(8), h.y - ui_dp(18), ui_dp(16), ui_dp(16) };
+                uidraw_rect(lk, uw_rgba(0, 0, 0, 0.55f), ui_radius(ui_dp(8)));
+                uidraw_text_box(lk, FONT_ICON, (int)ui_dp(10), ICON_LOCK, -1, uw_hex(0xFFFFFF, 1), 1);
+            }
             if (hot) {
                 const char *lab = ui_fmt("%d px", p->split[i]);
                 UwRect chip = { x - ui_dp(34), m.view.y + m.view.h + ui_dp(8), ui_dp(68), ui_dp(20) };
@@ -368,6 +501,65 @@ static void canvas_gpu(UwRect r, ID3D11RenderTargetView *rtv, int rw, int rh, vo
                 uidraw_text_box(chip, FONT_SEMIBOLD, (int)ui_dp(11), lab, -1, uw_hex(0xFFFFFF, 1), 1);
             }
         }
+    }
+    /* true wall corners: guide lines (orange, dashed) with a grip at the top; the correction is centred on them */
+    if (d->which == 0 && !p->corner_hide) {
+        UwColor cor = uw_hex(0xFF8A3D, 1);
+        for (int i = 0; i < 2; i++) {
+            f32 x = to_sx(&m, (f32)project_corner_x(p, i));
+            bool hot = D.kind == (i == 0 ? DRAG_CORNER0 : DRAG_CORNER1);
+            for (f32 y = m.view.y - ui_dp(6); y < m.view.y + m.view.h + ui_dp(6); y += ui_dp(9))
+                uidraw_rect((UwRect){ x - ui_dp(0.75f), y, ui_dp(1.5f), ui_dp(5) }, ui_alpha(cor, hot ? 1.0f : 0.8f), ui_radius(0));
+            UwRect g = { x - ui_dp(5), m.view.y - ui_dp(15), ui_dp(10), ui_dp(10) };
+            uidraw_rect(g, ui_alpha(cor, p->corner_lock ? 0.45f : 1.0f), ui_radius(ui_dp(2)));
+            if (p->corner_lock) {
+                UwRect lk = { x + ui_dp(7), m.view.y - ui_dp(18), ui_dp(16), ui_dp(16) };
+                uidraw_rect(lk, uw_rgba(0, 0, 0, 0.55f), ui_radius(ui_dp(8)));
+                uidraw_text_box(lk, FONT_ICON, (int)ui_dp(10), ICON_LOCK, -1, cor, 1);
+            }
+            if (hot) {
+                const char *lab = ui_fmt("转角 %d px", project_corner_x(p, i));
+                UwRect chip = { x - ui_dp(46), m.view.y - ui_dp(38), ui_dp(92), ui_dp(20) };
+                uidraw_rect(chip, cor, ui_radius(ui_dp(10)));
+                uidraw_text_box(chip, FONT_SEMIBOLD, (int)ui_dp(11), lab, -1, uw_hex(0x1A1206, 1), 1);
+            }
+        }
+    }
+    /* the selected blur extension */
+    if (E->sel == SEL_FILL) {
+        UwClip *fc = project_find_clip(p, E->sel_id, NULL);
+        UwRect parts[2];
+        int np = fc ? fill_parts(fc, parts) : 0;
+        UwColor fcol = uw_hex(0x4FD1C5, 1);
+        for (int i = 0; i < np; i++) {
+            UwRect r = { to_sx(&m, parts[i].x), to_sy(&m, parts[i].y), parts[i].w * m.scale, parts[i].h * m.scale };
+            uidraw_border(r, fcol, ui_radius(0), ui_dp(2));
+            if (i == 0) {
+                const char *lab = "模糊扩展";
+                int px = (int)ui_dp(10.5f);
+                f32 tw = font_measure(FONT_MEDIUM, px, lab, (int)strlen(lab), 0) + ui_dp(12);
+                if (r.w > tw + 4) {
+                    UwRect chip = { r.x + (r.w - tw) * 0.5f, r.y + ui_dp(6), tw, ui_dp(18) };
+                    uidraw_rect(chip, ui_alpha(fcol, 0.9f), ui_radius(ui_dp(9)));
+                    uidraw_text_box(chip, FONT_MEDIUM, px, lab, -1, uw_hex(0x06201D, 1), 1);
+                }
+            }
+        }
+    }
+    /* which line the pointer is on, and why nothing moves when it is locked */
+    if (d->which == 0 && (D.kind == DRAG_LOCKED ? D.view == 0 : (D.kind == DRAG_NONE && D.hover != LH_NONE && D.hover_view == 0))) {
+        LineHit h = D.kind == DRAG_LOCKED ? D.lock_what : D.hover;
+        int i = D.kind == DRAG_LOCKED ? D.lock_i : D.hover_i;
+        bool locked = line_locked(h);
+        f32 x = h == LH_SPLIT ? to_sx(&m, (f32)p->split[i]) : h == LH_CORNER ? to_sx(&m, (f32)project_corner_x(p, i)) : (f32)ui_mouse()->x;
+        const char *lab = locked ? ui_fmt("%s 已锁定 · 在右侧属性里解锁", line_name(h, i)) : ui_fmt("拖动：%s", line_name(h, i));
+        int px = (int)ui_dp(10.5f);
+        f32 tw = font_measure(FONT_MEDIUM, px, lab, (int)strlen(lab), 0) + ui_dp(16);
+        f32 cx0 = UW_CLAMP(x - tw * 0.5f, m.view.x + 2, m.view.x + m.view.w - tw - 2);
+        UwRect chip = { cx0, m.view.y + m.view.h * 0.5f + ui_dp(20), tw, ui_dp(20) };   /* inside the picture: below it the panel clips */
+        UwColor bg = locked ? uw_hex(0x2A2F3A, 0.95f) : h == LH_CORNER ? uw_hex(0xFF8A3D, 1) : g_theme.accent;
+        uidraw_rect(chip, bg, ui_radius(ui_dp(10)));
+        uidraw_text_box(chip, FONT_MEDIUM, px, lab, -1, h == LH_CORNER && !locked ? uw_hex(0x1A1206, 1) : uw_hex(0xFFFFFF, 1), 1);
     }
     /* layer boxes */
     for (int w = 0; w < UW_REGION_COUNT; w++) {
@@ -420,33 +612,49 @@ static void canvas_interact(int which, Clay_ElementId id) {
     if (m->scale <= 0) return;
     const UiMouse *mo = ui_mouse();
     f32 cx = to_cx(m, mo->x), cy = to_cy(m, mo->y);
+    if (editor_ix_preview_active()) {           /* 互动预览: the mouse is a finger on the wall */
+        if (s.hovered) ui_set_cursor(2);
+        if (s.pressed) editor_ix_preview_pointer(which, 0, cx, cy);
+        else if (editor_ix_pointer_view() == which) {
+            if (!mo->down[0]) editor_ix_preview_pointer(which, 2, cx, cy);
+            else if (mo->dx != 0 || mo->dy != 0) editor_ix_preview_pointer(which, 1, cx, cy);
+        }
+        D.kind = DRAG_NONE;
+        return;
+    }
     UwProject *p = E->proj;
     /* hover feedback */
+    if (D.kind == DRAG_NONE && D.hover_view == which) D.hover = LH_NONE;
     if (s.hovered && D.kind == DRAG_NONE) {
         if (which == 0) {
-            for (int i = 0; i < 2; i++)
-                if (fabsf(mo->x - to_sx(m, (f32)p->split[i])) < ui_dp(6) && mo->y >= m->view.y - ui_dp(6) && mo->y <= m->view.y + m->view.h + ui_dp(6))
-                    ui_set_cursor(3);
+            int li = 0;
+            LineHit lh = line_at(m, mo->x, mo->y, &li);
+            if (lh != LH_NONE) { ui_set_cursor(line_locked(lh) ? 9 : 3); D.hover = lh; D.hover_i = li; D.hover_view = which; ui_request_redraw(); }
         } else {
             UwWallId w;
             if (hit_layer(cx, cy, &w)) ui_set_cursor(5);
         }
         UwRect vr;
         const char *vl;
-        if (vtarget(&vr, &vl) != VT_NONE) {
+        VTarget hvt = vtarget(&vr, &vl);
+        if (hvt != VT_NONE) {
             int h = vhandle_at(m, vr, mo->x, mo->y);
-            if (h >= 0 && h < 8) ui_set_cursor(vhandle_cursor(h));
+            if (h >= 0 && h < 8) ui_set_cursor(hvt != VT_TCLIP && p->frame_lock ? 9 : vhandle_cursor(h));
         }
     }
+    g_hit_slop = ui_dp(4) / UW_MAX(m->scale, 0.001f);
     if (s.pressed) {
         D.kind = DRAG_NONE;
         D.view = which;
         D.mx0 = mo->x;
         D.my0 = mo->y;
-        /* dividers first (panorama) */
+        /* lines first (panorama); a locked line takes the press and refuses it - it never hands it to a line below */
         if (which == 0) {
-            for (int i = 0; i < 2; i++)
-                if (fabsf(mo->x - to_sx(m, (f32)p->split[i])) < ui_dp(6)) { D.kind = i ? DRAG_SPLIT1 : DRAG_SPLIT0; break; }
+            int li = 0;
+            LineHit lh = line_at(m, mo->x, mo->y, &li);
+            if (lh != LH_NONE && line_locked(lh)) { D.kind = DRAG_LOCKED; D.lock_what = lh; D.lock_i = li; }
+            else if (lh == LH_SPLIT) D.kind = li ? DRAG_SPLIT1 : DRAG_SPLIT0;
+            else if (lh == LH_CORNER) D.kind = li ? DRAG_CORNER1 : DRAG_CORNER0;
         }
         /* handles of the video rectangle (frame / clip / track clip); inside it, layers still win */
         {
@@ -456,7 +664,9 @@ static void canvas_interact(int which, Clay_ElementId id) {
             if (vt != VT_NONE) {
                 int h = vhandle_at(m, vr, mo->x, mo->y);
                 UwWallId hw;
-                if ((h >= 0 && h < 8) || (h == 8 && !hit_layer(cx, cy, &hw))) { D.kind = DRAG_VRECT; D.vh = h; D.vt = vt; D.vr0 = vr; }
+                bool locked = vt != VT_TCLIP && p->frame_lock;
+                if (locked && h >= 0 && h < 8) { D.kind = DRAG_LOCKED; D.lock_what = LH_FRAME; D.lock_i = 0; }
+                else if (!locked && ((h >= 0 && h < 8) || (h == 8 && !hit_layer(cx, cy, &hw)))) { D.kind = DRAG_VRECT; D.vh = h; D.vt = vt; D.vr0 = vr; }
             }
         }
         /* handles of the selected layer (focus view) */
@@ -477,30 +687,30 @@ static void canvas_interact(int which, Clay_ElementId id) {
                 D.lx0 = sel->x; D.ly0 = sel->y; D.scale0 = sel->scale; D.rot0 = sel->rotation; D.w0 = sel->w; D.h0 = sel->h;
             }
         }
+        D.click_pending = false;
+        D.moved = false;
+        D.edge_hint = false;
+        D.pcx = cx;
+        D.pcy = cy;
         if (D.kind == DRAG_NONE) {
-            UwWallId w;
-            UwLayer *l = hit_layer(cx, cy, &w);
-            if (l) {
-                editor_select(SEL_LAYER, w, l->id);
+            /* Photoshop-like: a layer picked in the layer list stays the drag target wherever the drag starts;
+               Ctrl+drag always grabs the layer under the pointer */
+            UwWallId lw;
+            UwLayer *pin = editor_sel_layer(&lw);
+            bool ctrl = (ui_mods() & UW_MOD_CTRL) != 0;
+            if (pin && E->sel_from_list && !ctrl && layer_editable(lw)) {
                 D.kind = DRAG_MOVE;
-                snprintf(D.id, UW_ID_LEN, "%s", l->id);
-                D.lx0 = l->x;
-                D.ly0 = l->y;
+                D.click_pending = true;           /* released without moving: select what is under the pointer */
+                snprintf(D.id, UW_ID_LEN, "%s", pin->id);
+                D.lx0 = pin->x;
+                D.ly0 = pin->y;
             } else {
-                int w2 = wall_at(cx);
-                if (w2 >= 0 && cy >= 0 && cy <= p->canvas_h) {
-                    if (uw_region_is_bar(w2)) {
-                        editor_select(SEL_WALL, (UwWallId)w2, NULL);
-                        E->focus_wall = UW_WALL_CENTER;
-                    } else if (w2 == UW_WALL_CENTER && uw_vec_len(p->clips)) {
-                        PlaybackStatus st;
-                        playback_status(E->pb, &st);
-                        if (st.clip_index >= 0) editor_select(SEL_CLIP, UW_WALL_CENTER, p->clips[st.clip_index].id);
-                        else editor_select(SEL_WALL, (UwWallId)w2, NULL);
-                        E->focus_wall = w2;
-                    } else {
-                        editor_select(SEL_WALL, (UwWallId)w2, NULL);
-                    }
+                UwLayer *l = canvas_pick(cx, cy);
+                if (l) {
+                    D.kind = DRAG_MOVE;
+                    snprintf(D.id, UW_ID_LEN, "%s", l->id);
+                    D.lx0 = l->x;
+                    D.ly0 = l->y;
                 }
             }
         }
@@ -508,6 +718,18 @@ static void canvas_interact(int which, Clay_ElementId id) {
     if (s.active && mo->down[0] && D.view == which) {
         f32 dxs = mo->x - D.mx0, dys = mo->y - D.my0;
         switch (D.kind) {
+        case DRAG_CORNER0: case DRAG_CORNER1: {
+            int i = D.kind == DRAG_CORNER1, x = (int)lroundf(cx);
+            if (!(ui_mods() & UW_MOD_SHIFT)) {
+                x = (x + 2) / 4 * 4;
+                if (abs(x - p->split[i]) < (int)(ui_dp(6) / m->scale)) x = p->split[i];   /* snaps onto the split, but stays its own line */
+            }
+            x = UW_CLAMP(x, 1, p->canvas_w - 1);
+            x = i ? UW_MAX(x, project_corner_x(p, 0) + 16) : UW_MIN(x, project_corner_x(p, 1) - 16);
+            editor_set_corners(i ? p->corner[0] : x, i ? x : p->corner[1]);
+            ui_set_cursor(3);
+            break;
+        }
         case DRAG_SPLIT0: case DRAG_SPLIT1: {
             int x = (int)lroundf(cx);
             /* snap to quarters / thirds of the canvas */
@@ -523,9 +745,31 @@ static void canvas_interact(int which, Clay_ElementId id) {
             UwWallId w;
             UwLayer *l = project_find_layer(p, D.id, &w, NULL);
             if (!l || l->locked || editor_region_locked(w)) break;
-            if (fabsf(dxs) < 2 && fabsf(dys) < 2) break;
+            if (!D.moved && fabsf(dxs) < ui_dp(3) && fabsf(dys) < ui_dp(3)) break;
+            D.moved = true;
             UwRect wr = project_wall_rect(p, w);
             f32 nx = D.lx0 + dxs / m->scale, ny = D.ly0 + dys / m->scale;
+            {   /* the layer's centre crossed into another region: it moves there (panorama; the focus view shows one wall) */
+                int tw = wall_at(wr.x + nx);
+                if (tw >= 0 && tw != (int)w) {
+                    if (which == 0) {
+                        UwLayer *nl = editor_move_layer_to(D.id, (UwWallId)tw, true);
+                        if (nl) {
+                            UwRect nr = project_wall_rect(p, (UwWallId)tw);
+                            D.lx0 += wr.x - nr.x;
+                            D.ly0 += wr.y - nr.y;
+                            nx += wr.x - nr.x;
+                            ny += wr.y - nr.y;
+                            l = nl;
+                            w = (UwWallId)tw;
+                            wr = nr;
+                        }
+                    } else if (!D.edge_hint) {
+                        D.edge_hint = true;
+                        ui_toast(UI_TOAST_INFO, "要把图层移到其他墙面，在上方全景画布里拖过去，或右键「移到…」");
+                    }
+                }
+            }
             D.snapped_x = D.snapped_y = false;
             f32 snap = ui_dp(6) / m->scale;
             if (!(ui_mods() & UW_MOD_ALT)) {
@@ -556,6 +800,7 @@ static void canvas_interact(int which, Clay_ElementId id) {
             editor_changed(false);
             break;
         }
+        case DRAG_LOCKED: ui_set_cursor(9); break;
         case DRAG_VRECT:
             if (D.vh == 8 && fabsf(dxs) < 2 && fabsf(dys) < 2) break;
             vrect_drag(m, dxs, dys);
@@ -578,8 +823,11 @@ static void canvas_interact(int which, Clay_ElementId id) {
         }
     }
     if (!mo->down[0] && D.view == which && D.kind != DRAG_NONE) {
+        bool refused = D.kind == DRAG_LOCKED;
+        bool click = D.kind == DRAG_MOVE && D.click_pending && !D.moved;
         D.kind = DRAG_NONE;
-        editor_commit();
+        if (click) canvas_pick(D.pcx, D.pcy);    /* list-picked layer, plain click: select what is under the pointer */
+        else if (!refused) editor_commit();
     }
     if (s.double_clicked) {
         UwLayer *l = editor_sel_layer(NULL);

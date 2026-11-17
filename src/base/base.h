@@ -27,7 +27,7 @@ typedef double   f64;
 
 #define UW_APP_NAME      "UltraWall Studio"
 #define UW_APP_NAME_ZH   "超宽幕编播器"
-#define UW_APP_VERSION   "0.2.0"
+#define UW_APP_VERSION   "0.4.3"
 #define UW_FILE_EXT      "uwv"
 
 #define UW_ARRAY_COUNT(a) (sizeof(a) / sizeof((a)[0]))
@@ -81,9 +81,12 @@ char    *uw_wide_to_utf8(const wchar_t *w);
 /* Decode one UTF-8 code point, returns bytes consumed (>=1). */
 int uw_utf8_decode(const char *s, u32 *cp);
 int uw_utf8_encode(u32 cp, char out[4]);
+/* drop an incomplete multi-byte character at the end (after a fixed-size copy cut a string short) */
+void uw_utf8_cut(char *s);
 
 /* ---- files ------------------------------------------------------------ */
 bool  uw_file_exists(const char *path_utf8);
+bool  uw_dir_exists(const char *path_utf8);
 bool  uw_read_file(const char *path_utf8, void **data, size_t *size);
 bool  uw_write_file(const char *path_utf8, const void *data, size_t size);
 i64   uw_file_size(const char *path_utf8);
@@ -94,6 +97,8 @@ char *uw_exe_dir(void);             /* directory of the running exe (UTF-8) */
 char *uw_appdata_dir(void);         /* %APPDATA%\UltraWall (created) */
 char *uw_localappdata_dir(void);    /* %LOCALAPPDATA%\UltraWall (created) */
 bool  uw_mkdirs(const char *path_utf8);
+/* ShellExecute "open" (URLs, folders, programs); does nothing in offscreen screenshot / test runs (UW_SHOT_MODE) */
+bool  uw_shell_open(const wchar_t *file, const wchar_t *params);
 
 /* ---- time ------------------------------------------------------------- */
 f64  uw_time_now(void);             /* seconds, monotonic (QPC) */

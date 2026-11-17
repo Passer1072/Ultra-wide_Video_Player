@@ -1,0 +1,502 @@
+{
+ "format": "UltraWall template",
+ "version": 1,
+ "name": "速度美学 · 新品发布",
+ "category": "高端奢华",
+ "description": "碳黑底色配红色扫光，硬朗的大字和海报体英文；两侧区域是暗红扫光与箭头，适合汽车、电子产品、运动品牌的新品发布。",
+ "palette": [
+  "#EF4444",
+  "#F97316",
+  "#FCA5A5",
+  "#070707"
+ ],
+ "wall_link": "none",
+ "regions": {
+  "left": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "light_sweep",
+    "fx": [
+     0.6,
+     0.4,
+     0.35,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#EF4444",
+     "#F97316",
+     "#7F1D1D",
+     "#070707"
+    ]
+   },
+   "layers": [
+    {
+     "type": "image",
+     "name": "Logo",
+     "asset": "$logo",
+     "x": 960,
+     "y": 290,
+     "w": 200,
+     "h": 200,
+     "fit": "contain",
+     "anim_in": "zoom",
+     "in_dur": 0.8,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "blend": "normal",
+     "opacity": 1.0,
+     "role": "logo"
+    },
+    {
+     "type": "text",
+     "name": "主标题",
+     "x": 960,
+     "y": 560,
+     "opacity": 1.0,
+     "anim_in": "slide_left",
+     "in_dur": 0.9,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "为速度而生",
+      "font": "Noto Sans SC",
+      "size": 150,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 26,
+      "shadow_color": "#EF4444CC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#FCA5A5"
+     },
+     "role": "title"
+    },
+    {
+     "type": "text",
+     "name": "英文",
+     "x": 960,
+     "y": 730,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "BORN FOR SPEED",
+      "font": "Bebas Neue",
+      "size": 90,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 26,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "english"
+    },
+    {
+     "type": "shape",
+     "name": "红线",
+     "x": 960,
+     "y": 830,
+     "w": 520,
+     "h": 6,
+     "shape_color": "#EF4444",
+     "shape_radius": 3,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "opacity": 1.0
+    }
+   ]
+  },
+  "right": {
+   "ref": [
+    1920,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "light_sweep",
+    "fx": [
+     0.6,
+     0.4,
+     0.35,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#EF4444",
+     "#F97316",
+     "#7F1D1D",
+     "#070707"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "数据 1",
+     "x": 480,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "3.2s",
+      "font": "Orbitron",
+      "size": 88,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat1"
+    },
+    {
+     "type": "shape",
+     "name": "红线",
+     "x": 480,
+     "y": 580,
+     "w": 200,
+     "h": 4,
+     "shape_color": "#EF4444",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据说明 1",
+     "x": 480,
+     "y": 650,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "百公里加速",
+      "font": "Noto Sans SC",
+      "size": 42,
+      "weight": 500,
+      "color": "#D4D4D8",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat1_label"
+    },
+    {
+     "type": "text",
+     "name": "数据 2",
+     "x": 960,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "720km",
+      "font": "Orbitron",
+      "size": 88,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat2"
+    },
+    {
+     "type": "shape",
+     "name": "红线",
+     "x": 960,
+     "y": 580,
+     "w": 200,
+     "h": 4,
+     "shape_color": "#EF4444",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据说明 2",
+     "x": 960,
+     "y": 650,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "续航里程",
+      "font": "Noto Sans SC",
+      "size": 42,
+      "weight": 500,
+      "color": "#D4D4D8",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat2_label"
+    },
+    {
+     "type": "text",
+     "name": "数据 3",
+     "x": 1440,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "zoom",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "800V",
+      "font": "Orbitron",
+      "size": 88,
+      "weight": 800,
+      "color": "#FFFFFF",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat3"
+    },
+    {
+     "type": "shape",
+     "name": "红线",
+     "x": 1440,
+     "y": 580,
+     "w": 200,
+     "h": 4,
+     "shape_color": "#EF4444",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 0.8,
+     "opacity": 1.0
+    },
+    {
+     "type": "text",
+     "name": "数据说明 3",
+     "x": 1440,
+     "y": 650,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "高压快充",
+      "font": "Noto Sans SC",
+      "size": 42,
+      "weight": 500,
+      "color": "#D4D4D8",
+      "letter_spacing": 0,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "stat3_label"
+    }
+   ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "light_sweep",
+    "fx": [
+     0.5,
+     0.4,
+     0.4,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#B91C1C",
+     "#EF4444",
+     "#450A0A",
+     "#070707"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "全新登场",
+     "x": 540,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "blur",
+     "in_dur": 1.0,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "全新登场",
+      "font": "Noto Sans SC",
+      "size": 100,
+      "weight": 900,
+      "color": "#FFFFFF",
+      "letter_spacing": 10,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 26,
+      "shadow_color": "#EF4444CC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2,
+      "gradient": true,
+      "color2": "#FCA5A5"
+     },
+     "role": "title"
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "effect",
+    "effect": "light_sweep",
+    "fx": [
+     0.5,
+     0.4,
+     0.4,
+     0.5,
+     0,
+     0,
+     0,
+     0
+    ],
+    "fx_colors": [
+     "#B91C1C",
+     "#EF4444",
+     "#450A0A",
+     "#070707"
+    ]
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "NEW",
+     "x": 420,
+     "y": 540,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.2,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "NEW",
+      "font": "Bebas Neue",
+      "size": 150,
+      "weight": 400,
+      "color": "#FFFFFF",
+      "letter_spacing": 24,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 22,
+      "shadow_color": "#EF4444CC",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    }
+   ]
+  }
+ }
+}

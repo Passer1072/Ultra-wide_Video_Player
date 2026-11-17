@@ -83,6 +83,8 @@ const VideoFrame *media_video_frame(MediaSource *s, f64 t, bool *fresh);
 
 /* True when the source has decoded what is needed to start playing at its current seek target. */
 bool media_ready(MediaSource *s);
+/* The same, split up (diagnostics / start-up time-outs): is the file open, is a picture there, is sound buffered. */
+void media_ready_detail(MediaSource *s, bool *opened, bool *v_ok, bool *a_ok);
 bool media_finished(MediaSource *s, f64 t);
 /* Offline rendering: the frame for continuous time t is decoded (or the stream ended). */
 bool media_frame_ready(MediaSource *s, f64 t);
@@ -108,6 +110,27 @@ void media_stats(MediaSource *s, MediaStats *st);
 /* Software-decode one RGBA thumbnail near time t (seconds) scaled to fit max_w x max_h. */
 bool media_thumbnail(const char *path, const UwMediaIo *io, f64 t, int max_w, int max_h,
                      u8 **rgba, int *w, int *h);
+
+/* Sequential analysis decode (video understanding): opens the media once and decodes it in order on the calling
+   thread (FFmpeg's own decoder threads help), handing out frames at most `fps` times per second, scaled to fit
+   max_w x max_h with the display rotation applied, plus optional mono float audio. Times are media seconds. */
+typedef struct MediaScanParams {
+    const char *path;
+    const UwMediaIo *io;            /* optional custom IO; always closed by media_scan */
+    f64   t0, t1;                   /* source range; t1 <= 0 = to the end */
+    f64   fps;                      /* sampled frames per second (> 0) */
+    int   max_w, max_h;
+    bool  keyframes_only;           /* decode I-frames only (fast coarse pass) */
+    int   audio_rate;               /* 0 = no audio */
+    bool (*on_frame)(void *user, f64 t, const u8 *rgba, int w, int h);    /* return false to stop */
+    void (*on_audio)(void *user, f64 t, const f32 *mono, int n);
+    void *user;
+    volatile long *cancel;          /* optional: non-zero stops the scan */
+} MediaScanParams;
+bool media_scan(const MediaScanParams *p, MediaInfo *info, char *err, size_t errn);
+
+/* Rotate an RGBA image clockwise by 90 / 180 / 270 degrees (others: no-op). Replaces *px (uw_alloc'ed). */
+void media_rotate_rgba(u8 **px, int *w, int *h, int degrees);
 
 /* Build YUV->RGB rows (dot with (y, cb, cr, 1) as sampled from UNORM textures). */
 void media_yuv_matrix(int colorspace, bool full_range, int bit_depth, bool p010_storage, f32 out[3][4]);

@@ -1,0 +1,25 @@
+{
+  "overview": {
+    "subject": "（测试用的预设回答）彩条测试片",
+    "industry": "测试",
+    "occasion_audience": "自动测试",
+    "chapters": [{"t0": 0, "t1": 20, "summary": "彩条与时间码"}],
+    "text_seen": [{"text": "CLIP A", "t": 1, "confidence": "high"}],
+    "brands": [],
+    "visual_style": "测试图",
+    "mood": ["中性"],
+    "motifs": ["彩条"],
+    "typography": "等宽字体",
+    "pacing": "平缓",
+    "color_story": "高饱和彩条",
+    "narration_summary": "",
+    "key_lines": [],
+    "design": {"concept": "简洁", "left_wall": "标题", "right_wall": "说明", "side_areas": "点阵", "title_ideas": ["测试标题"], "avoid": "过亮"},
+    "uncertain": [],
+    "need_closer": []
+  },
+  "inspect": "（测试用的预设回答）这一段是彩条和时间码。",
+  "look": "（测试用的预设回答）画面清楚，没有发现重叠。",
+  "review": {"score": 8, "summary": "（测试用的预设回答）整体协调", "issues": [{"region": "left", "problem": "标题略小", "fix": "把标题字号调到 120", "severity": "low"}]},
+  "default": "（测试用的预设回答）"
+}

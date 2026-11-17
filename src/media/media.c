@@ -659,7 +659,7 @@ static void ab_write(MediaSource *s, const f32 *src, int frames, f64 t, u32 seri
         f64 diff = t - expect;
         if (diff > 0.04) {
             int sil = (int)(UW_MIN(diff, 1.0) * UW_AUDIO_RATE);
-            while (sil > 0 && !s->quit && ab->serial == serial) {
+            while (sil > 0 && !s->quit && ab->serial == serial && (u32)s->serial == serial) {
                 int space = ab->cap - ab->count;
                 if (space <= 0) { uw_cond_wait_ms(&ab->c, &ab->m, 20); continue; }
                 int n = UW_MIN(space, sil);
@@ -677,7 +677,9 @@ static void ab_write(MediaSource *s, const f32 *src, int frames, f64 t, u32 seri
             frames -= drop;
         }
     }
-    while (frames > 0 && !s->quit && ab->serial == serial) {
+    /* (u32)s->serial != serial: a seek happened. The buffer is full and nobody drains it while paused, so without
+       this check the thread would wait here forever and the new position would never get any sound ("缓冲中"). */
+    while (frames > 0 && !s->quit && ab->serial == serial && (u32)s->serial == serial) {
         int space = ab->cap - ab->count;
         if (space <= 0) { uw_cond_wait_ms(&ab->c, &ab->m, 20); continue; }
         int n = UW_MIN(space, frames);
@@ -1050,24 +1052,31 @@ const VideoFrame *media_video_frame(MediaSource *s, f64 t, bool *fresh) {
     return vf;
 }
 
-bool media_ready(MediaSource *s) {
-    if (!s->opened) return false;
-    if (s->open_failed) return true;   /* failed sources never block playback */
+void media_ready_detail(MediaSource *s, bool *opened, bool *v_ok, bool *a_ok) {
+    *opened = s->opened != 0;
+    *v_ok = *a_ok = true;
+    if (!s->opened) { *v_ok = *a_ok = false; return; }
+    if (s->open_failed) return;        /* failed sources never block playback */
     u32 cur = (u32)s->serial;
-    bool v_ok = true, a_ok = true;
     if (s->vidx >= 0) {
-        v_ok = (u32)s->video_eos_serial == cur;
+        bool ok = (u32)s->video_eos_serial == cur;
         uw_mutex_lock(&s->fm);
-        for (int i = 0; i < FRAME_SLOTS && !v_ok; i++)
-            if (s->slots[i].state != SLOT_FREE && s->slots[i].vf.serial == cur) v_ok = true;
+        for (int i = 0; i < FRAME_SLOTS && !ok; i++)
+            if (s->slots[i].state != SLOT_FREE && s->slots[i].vf.serial == cur) ok = true;
         uw_mutex_unlock(&s->fm);
+        *v_ok = ok;
     }
     if (s->aidx >= 0) {
         uw_mutex_lock(&s->ab.m);
-        a_ok = s->ab.serial == cur && (s->ab.eos || s->ab.count >= UW_AUDIO_RATE / 8 || s->ab.count >= s->ab.cap - 1024);
+        *a_ok = s->ab.serial == cur && (s->ab.eos || s->ab.count >= UW_AUDIO_RATE / 8 || s->ab.count >= s->ab.cap - 1024);
         uw_mutex_unlock(&s->ab.m);
     }
-    return v_ok && a_ok;
+}
+
+bool media_ready(MediaSource *s) {
+    bool opened, v_ok, a_ok;
+    media_ready_detail(s, &opened, &v_ok, &a_ok);
+    return opened && v_ok && a_ok;
 }
 
 bool media_finished(MediaSource *s, f64 t) {
@@ -1201,7 +1210,7 @@ bool media_thumbnail(const char *path, const UwMediaIo *io, f64 t, int max_w, in
                                 struct SwsContext *sws = sws_getContext(f->width, f->height, (enum AVPixelFormat)f->format, w, h,
                                                                         AV_PIX_FMT_RGBA, SWS_AREA, NULL, NULL, NULL);
                                 if (sws) {
-                                    u8 *buf = (u8 *)uw_alloc((size_t)w * h * 4);
+                                    u8 *buf = (u8 *)uw_alloc((size_t)w * h * 4 + 256);   /* swscale may write a few bytes past the last row */
                                     u8 *dst[4] = { buf };
                                     int ls[4] = { w * 4 };
                                     sws_scale(sws, (const uint8_t *const *)f->data, f->linesize, 0, f->height, dst, ls);
@@ -1226,5 +1235,175 @@ bool media_thumbnail(const char *path, const UwMediaIo *io, f64 t, int max_w, in
     if (avio) { av_freep(&avio->buffer); avio_context_free(&avio); }
     if (owner) uw_free(owner);
     if (io && io->close) io->close(io->user);
+    return ok;
+}
+
+/* ---- analysis scan ------------------------------------------------------------------------------------------- */
+void media_rotate_rgba(u8 **px, int *w, int *h, int degrees) {
+    int r = ((degrees % 360) + 360) % 360;
+    if (!*px || (r != 90 && r != 180 && r != 270)) return;
+    int sw = *w, sh = *h;
+    int dw = r == 180 ? sw : sh, dh = r == 180 ? sh : sw;
+    const u32 *s = (const u32 *)*px;
+    u32 *d = (u32 *)uw_alloc((size_t)dw * dh * 4);
+    for (int y = 0; y < sh; y++)
+        for (int x = 0; x < sw; x++) {
+            int dx, dy;
+            if (r == 90) { dx = sh - 1 - y; dy = x; }
+            else if (r == 180) { dx = sw - 1 - x; dy = sh - 1 - y; }
+            else { dx = y; dy = sw - 1 - x; }
+            d[(size_t)dy * dw + dx] = s[(size_t)y * sw + x];
+        }
+    uw_free(*px);
+    *px = (u8 *)d;
+    *w = dw;
+    *h = dh;
+}
+
+static bool scan_cancelled(const MediaScanParams *p) { return p->cancel && *p->cancel; }
+
+bool media_scan(const MediaScanParams *p, MediaInfo *info, char *err, size_t errn) {
+    err[0] = 0;
+    MediaSource *owner = NULL;
+    AVIOContext *avio = NULL;
+    if (p->io) { owner = UW_NEW(MediaSource); owner->io = *p->io; owner->has_io = true; }
+    AVFormatContext *fmt = open_format(p->path, owner, &avio, err, errn);
+    bool ok = false;
+    AVCodecContext *vc = NULL, *ac = NULL;
+    struct SwsContext *sws = NULL;
+    SwrContext *swr = NULL;
+    AVPacket *pkt = NULL;
+    AVFrame *f = NULL;
+    u8 *rgba = NULL;
+    f32 *abuf = NULL;
+    int abuf_cap = 0;
+    if (!fmt) goto done;
+    int vi = find_video_stream(fmt);
+    int ai = p->audio_rate > 0 ? av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0) : -1;
+    MediaInfo mi;
+    fill_info(fmt, vi, ai, &mi);
+    if (info) *info = mi;
+    if (vi < 0) { snprintf(err, errn, "没有视频画面"); goto done; }
+    {
+        AVStream *st = fmt->streams[vi];
+        const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
+        vc = codec ? avcodec_alloc_context3(codec) : NULL;
+        if (!vc) { snprintf(err, errn, "不支持的视频编码"); goto done; }
+        avcodec_parameters_to_context(vc, st->codecpar);
+        vc->pkt_timebase = st->time_base;
+        vc->thread_count = 0;
+        vc->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+        f64 src_fps = mi.fps > 0 ? mi.fps : 30.0;
+        if (p->keyframes_only) vc->skip_frame = AVDISCARD_NONKEY;
+        else if (p->fps * 2.5 < src_fps) vc->skip_frame = AVDISCARD_NONREF;     /* never sampled anyway */
+        if (avcodec_open2(vc, codec, NULL) < 0) { snprintf(err, errn, "无法打开视频解码器"); goto done; }
+    }
+    if (ai >= 0) {
+        AVStream *st = fmt->streams[ai];
+        const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
+        ac = codec ? avcodec_alloc_context3(codec) : NULL;
+        if (ac) {
+            avcodec_parameters_to_context(ac, st->codecpar);
+            ac->pkt_timebase = st->time_base;
+            if (avcodec_open2(ac, codec, NULL) < 0) avcodec_free_context(&ac);
+        }
+        if (ac) {
+            AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
+            if (swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_FLT, p->audio_rate, &ac->ch_layout, ac->sample_fmt, ac->sample_rate, 0, NULL) < 0 ||
+                swr_init(swr) < 0) { swr_free(&swr); avcodec_free_context(&ac); }
+        }
+        if (!ac) ai = -1;
+    }
+    f64 so = fmt->start_time != AV_NOPTS_VALUE ? (f64)fmt->start_time / AV_TIME_BASE : 0.0;
+    if (p->t0 > 0) {
+        i64 ts = (i64)((p->t0 + so) * AV_TIME_BASE);
+        avformat_seek_file(fmt, -1, INT64_MIN, ts, ts, AVSEEK_FLAG_BACKWARD);
+    }
+    pkt = av_packet_alloc();
+    f = av_frame_alloc();
+    f64 step = 1.0 / UW_MAX(p->fps, 0.01);
+    f64 next_t = p->t0;
+    int sw_w = 0, sw_h = 0, sw_fmt = -1, out_w = 0, out_h = 0;
+    bool rot_swap = mi.rotation == 90 || mi.rotation == 270;
+    bool stop = false, video_done = false;
+    while (!stop && !video_done) {
+        if (scan_cancelled(p)) { snprintf(err, errn, "已取消"); goto done; }
+        int r = av_read_frame(fmt, pkt);
+        bool eof = r < 0;
+        int sidx = eof ? -1 : pkt->stream_index;
+        if (eof) {
+            avcodec_send_packet(vc, NULL);
+            if (ac) avcodec_send_packet(ac, NULL);
+        } else if (sidx == vi) {
+            avcodec_send_packet(vc, pkt);
+        } else if (sidx == ai && ac) {
+            avcodec_send_packet(ac, pkt);
+        }
+        if (!eof) av_packet_unref(pkt);
+        /* audio first: cheap and keeps memory flat */
+        if (ac && (eof || sidx == ai)) {
+            while (avcodec_receive_frame(ac, f) >= 0) {
+                f64 at = f->best_effort_timestamp != AV_NOPTS_VALUE ? (f64)f->best_effort_timestamp * av_q2d(fmt->streams[ai]->time_base) - so : 0;
+                int outn = swr_get_out_samples(swr, f->nb_samples) + 32;
+                if (outn > abuf_cap) { uw_free(abuf); abuf_cap = outn * 2; abuf = (f32 *)uw_alloc((size_t)abuf_cap * sizeof(f32)); }
+                u8 *outp[1] = { (u8 *)abuf };
+                int got = swr_convert(swr, outp, outn, (const uint8_t **)f->extended_data, f->nb_samples);
+                if (got > 0 && at + (f64)got / p->audio_rate >= p->t0 && (p->t1 <= 0 || at <= p->t1) && p->on_audio) p->on_audio(p->user, at, abuf, got);
+                av_frame_unref(f);
+            }
+        }
+        if (eof || sidx == vi) {
+            while (!stop && avcodec_receive_frame(vc, f) >= 0) {
+                f64 ft = f->best_effort_timestamp != AV_NOPTS_VALUE ? (f64)f->best_effort_timestamp * av_q2d(fmt->streams[vi]->time_base) - so : next_t;
+                if (p->t1 > 0 && ft > p->t1 + 1e-3) { video_done = true; av_frame_unref(f); break; }
+                if (ft + 1e-3 < p->t0 || (!p->keyframes_only && ft + step * 0.5 < next_t)) { av_frame_unref(f); continue; }
+                if (!sws || f->width != sw_w || f->height != sw_h || f->format != sw_fmt) {
+                    if (sws) sws_freeContext(sws);
+                    sw_w = f->width; sw_h = f->height; sw_fmt = f->format;
+                    int dw = rot_swap ? sw_h : sw_w, dh = rot_swap ? sw_w : sw_h;     /* display size */
+                    f64 sc = UW_MIN((f64)p->max_w / dw, (f64)p->max_h / dh);
+                    if (sc > 1) sc = 1;
+                    int tw = UW_MAX(2, (int)lround(dw * sc)), th = UW_MAX(2, (int)lround(dh * sc));
+                    out_w = rot_swap ? th : tw;
+                    out_h = rot_swap ? tw : th;
+                    sws = sws_getContext(sw_w, sw_h, (enum AVPixelFormat)sw_fmt, out_w, out_h, AV_PIX_FMT_RGBA, SWS_AREA, NULL, NULL, NULL);
+                    uw_free(rgba);
+                    rgba = (u8 *)uw_alloc((size_t)out_w * out_h * 4 + 256);   /* swscale may write a few bytes past the last row */
+                    if (!sws) { snprintf(err, errn, "无法转换画面格式"); av_frame_unref(f); goto done; }
+                }
+                u8 *dst[4] = { rgba };
+                int ls[4] = { out_w * 4 };
+                sws_scale(sws, (const uint8_t *const *)f->data, f->linesize, 0, f->height, dst, ls);
+                av_frame_unref(f);
+                int w = out_w, h = out_h;
+                const u8 *px = rgba;
+                u8 *rot = NULL;
+                if (mi.rotation) {
+                    rot = (u8 *)uw_alloc((size_t)w * h * 4);
+                    memcpy(rot, rgba, (size_t)w * h * 4);
+                    media_rotate_rgba(&rot, &w, &h, mi.rotation);
+                    px = rot;
+                }
+                if (p->on_frame && !p->on_frame(p->user, ft, px, w, h)) stop = true;
+                uw_free(rot);
+                while (next_t <= ft + step * 0.5) next_t += step;     /* next sample ~one step later */
+            }
+        }
+        if (eof) break;
+    }
+    ok = true;
+done:
+    if (sws) sws_freeContext(sws);
+    if (swr) swr_free(&swr);
+    if (vc) avcodec_free_context(&vc);
+    if (ac) avcodec_free_context(&ac);
+    if (f) av_frame_free(&f);
+    if (pkt) av_packet_free(&pkt);
+    uw_free(rgba);
+    uw_free(abuf);
+    if (fmt) avformat_close_input(&fmt);
+    if (avio) { av_freep(&avio->buffer); avio_context_free(&avio); }
+    if (owner) uw_free(owner);
+    if (p->io && p->io->close) p->io->close(p->io->user);
     return ok;
 }

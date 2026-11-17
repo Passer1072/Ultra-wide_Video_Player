@@ -188,6 +188,120 @@
      }
     }
    ]
+  },
+  "bar_left": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F7F7F8",
+    "c2": "#ECEEF1",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "设计",
+     "x": 540,
+     "y": 470,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.4,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "设计",
+      "font": "Noto Sans SC",
+      "size": 110,
+      "weight": 300,
+      "color": "#111827",
+      "letter_spacing": 30,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": true,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "竖线",
+     "x": 540,
+     "y": 760,
+     "w": 4,
+     "h": 160,
+     "shape_color": "#111827",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "opacity": 1.0
+    }
+   ]
+  },
+  "bar_right": {
+   "ref": [
+    960,
+    1080
+   ],
+   "bg": {
+    "type": "gradient",
+    "c1": "#F7F7F8",
+    "c2": "#ECEEF1",
+    "angle": 90
+   },
+   "layers": [
+    {
+     "type": "text",
+     "name": "DESIGN",
+     "x": 420,
+     "y": 520,
+     "opacity": 1.0,
+     "anim_in": "fade",
+     "in_dur": 1.6,
+     "loop": "none",
+     "loop_speed": 1.0,
+     "loop_amount": 0.5,
+     "text": {
+      "text": "DESIGN",
+      "font": "Inter",
+      "size": 60,
+      "weight": 500,
+      "color": "#6B7280",
+      "letter_spacing": 22,
+      "stroke": 0,
+      "stroke_color": "#00000000",
+      "shadow": 0,
+      "shadow_color": "#00000000",
+      "shadow_dx": 0,
+      "shadow_dy": 0,
+      "vertical": false,
+      "align": 1,
+      "line_height": 1.2
+     },
+     "role": "title"
+    },
+    {
+     "type": "shape",
+     "name": "短线",
+     "x": 420,
+     "y": 600,
+     "w": 120,
+     "h": 4,
+     "shape_color": "#111827",
+     "shape_radius": 2,
+     "anim_in": "fade",
+     "in_dur": 1.8,
+     "opacity": 1.0
+    }
+   ]
   }
  }
 }

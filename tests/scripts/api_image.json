@@ -1,0 +1,17 @@
+[
+  { "cmd": "recolor_layer", "args": { "id": "L1", "color": "#22D3EE" } },
+  { "cmd": "recolor_layer", "args": { "id": "L1", "color": "#FFFFFF", "mode": "solid", "amount": 0.5 } },
+  { "cmd": "recolor_layer", "args": { "id": "L2", "color": "#FFFFFF" }, "expect_fail": true },
+  { "cmd": "recolor_layer", "args": { "id": "L1", "color": "red" }, "expect_fail": true },
+  { "cmd": "crop_layer", "args": { "id": "L1", "aspect": "1:1" } },
+  { "cmd": "crop_layer", "args": { "id": "L1", "left": 0.1, "top": 0.1, "right": 0.1, "bottom": 0.1, "fit_box": false } },
+  { "cmd": "crop_layer", "args": { "id": "L1", "left": 0.7, "right": 0.7 }, "expect_fail": true },
+  { "cmd": "crop_layer", "args": { "id": "L1", "aspect": "wide" }, "expect_fail": true },
+  { "cmd": "update_layer", "args": { "id": "L1", "patch": { "adjust": { "flip_h": true, "brightness": 0.1, "contrast": 0.2, "saturation": -1, "hue": 30, "radius": 0.2 } } } },
+  { "cmd": "update_layer", "args": { "id": "L1", "patch": { "adjust": { "tint_mode": "rainbow" } } }, "expect_fail": true },
+  { "cmd": "get_source", "args": { "target": "layer", "id": "L1" } },
+  { "cmd": "remove_background", "args": { "id": "L2" }, "expect_fail": true },
+  { "cmd": "remove_background", "args": { "id": "L1", "method": "magic" }, "expect_fail": true },
+  { "cmd": "reset_image_edits", "args": { "id": "L1" } },
+  { "cmd": "get_source", "args": { "target": "layer", "id": "L1" } }
+]

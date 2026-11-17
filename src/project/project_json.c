@@ -1,10 +1,12 @@
 #include "project_json.h"
+#include "../compose/plugins.h"
+#include <ctype.h>
 
 const char *const ENUM_FIT[] = { "contain", "cover", "stretch", "custom", "original" };
 const char *const ENUM_TRACK_KIND[] = { "video", "audio" };
 const char *const ENUM_FILL[] = { "blur", "mirror", "edge", "color", "gradient", "none" };
 const char *const ENUM_TRANSITION[] = { "cut", "crossfade", "fade_black" };
-const char *const ENUM_LAYER_TYPE[] = { "image", "text", "video", "effect", "shape" };
+const char *const ENUM_LAYER_TYPE[] = { "image", "text", "video", "effect", "shape", "script" };
 const char *const ENUM_BLEND[] = { "normal", "add", "screen", "multiply" };
 const char *const ENUM_ANIM_IN[] = { "none", "fade", "slide_up", "slide_down", "slide_left", "slide_right", "zoom", "typewriter", "blur" };
 const char *const ENUM_ANIM_LOOP[] = { "none", "float", "breathe", "pulse", "sway", "rotate", "marquee", "shine" };
@@ -12,7 +14,7 @@ const char *const ENUM_EFFECT[] = { "flow_gradient", "particles", "light_sweep",
                                     "waves", "smoke", "rays", "grid", "ripple", "hexgrid", "confetti", "datastream" };
 const char *const ENUM_BG[] = { "color", "gradient", "image", "video", "effect", "video_blur" };
 const char *const ENUM_LINK[] = { "none", "copy", "mirror" };
-const char *const ENUM_ASSET[] = { "video", "image", "audio", "font" };
+const char *const ENUM_ASSET[] = { "video", "image", "audio", "font", "script" };
 const char *const ENUM_EASE[] = { "linear", "ease_in", "ease_out", "ease_in_out", "hold" };
 const char *const ENUM_WALL[] = { "left", "center", "right", "bar_left", "bar_right" };
 const char *const ENUM_REGION_MODE[] = { "follow", "custom", "locked" };
@@ -52,6 +54,10 @@ static const ReflField CLIP_FIELDS[] = {
     RF(UwClip, muted, RF_BOOL, 0, 0, "静音"),
     ENUMF(UwClip, transition, ENUM_TRANSITION, UW_TR_COUNT, "切换到下一片段的转场: cut 硬切 / crossfade 交叉淡化 / fade_black 黑场过渡"),
     RF(UwClip, transition_dur, RF_F64, 0, 10, "转场时长(秒)"),
+    RF(UwClip, bars_keep, RF_BOOL, 0, 0, "两侧区域跟随当前片段 (bars_follow=clip) 时，这一段不让两侧区域改变宽度"),
+    RF(UwClip, scene, RF_ID, 0, 0, "这一段播放时显示的场景（一套墙面设计）的 ID，空 = 默认场景；见 list_scenes / add_scene"),
+    RF(UwClip, screen_fx, RF_ID, 0, 0, "切到下一段时的全屏切屏过渡：内置名称 (list_transitions) 或 custom；空 = 只有中墙的 transition。建议用 set_transition 设置"),
+    RF(UwClip, screen_code, RF_ISTR, 0, 0, "自定义全屏过渡的源码 (HLSL，见 get_transition_source)；建议用 set_transition 设置（会先检查能否编译）"),
     RF(UwClip, own_frame, RF_BOOL, 0, 0, "使用自己的位置与大小 (frame)，而不是项目的视频画面框"),
     RFA(UwClip, frame, RF_F32ARR, 4, "own_frame 时的位置与大小 [x, y, w, h]，占中墙宽高的比例"),
 };
@@ -116,6 +122,26 @@ static const ReflField TEXT_FIELDS[] = {
 };
 const ReflStruct REFL_TEXT = { "Text", TEXT_FIELDS, (int)UW_ARRAY_COUNT(TEXT_FIELDS) };
 
+static const char *const ENUM_TINT[] = { "solid", "colorize" };
+static const ReflField ADJUST_FIELDS[] = {
+    RF(UwImgAdj, crop_l, RF_F32, 0, 0.9, "裁切：左边裁掉的比例 (0~0.9)"),
+    RF(UwImgAdj, crop_t, RF_F32, 0, 0.9, "裁切：上边裁掉的比例"),
+    RF(UwImgAdj, crop_r, RF_F32, 0, 0.9, "裁切：右边裁掉的比例"),
+    RF(UwImgAdj, crop_b, RF_F32, 0, 0.9, "裁切：下边裁掉的比例"),
+    RF(UwImgAdj, flip_h, RF_BOOL, 0, 0, "水平翻转"),
+    RF(UwImgAdj, flip_v, RF_BOOL, 0, 0, "垂直翻转"),
+    RF(UwImgAdj, invert, RF_BOOL, 0, 0, "反色"),
+    RF(UwImgAdj, brightness, RF_F32, -1, 1, "亮度 -1~1"),
+    RF(UwImgAdj, contrast, RF_F32, -1, 1, "对比度 -1~1"),
+    RF(UwImgAdj, saturation, RF_F32, -1, 1, "饱和度 -1~1 (-1 = 黑白)"),
+    RF(UwImgAdj, hue, RF_F32, -180, 180, "色相旋转 (度)"),
+    RF(UwImgAdj, tint_amount, RF_F32, 0, 1, "换色强度 0~1 (0 = 不换色)"),
+    RF(UwImgAdj, tint, RF_COLOR, 0, 0, "换成的颜色"),
+    ENUMF(UwImgAdj, tint_mode, ENUM_TINT, 2, "换色方式: solid 整体换成这个颜色、保留透明度 (Logo、图标) / colorize 着色、保留明暗 (照片)"),
+    RF(UwImgAdj, radius, RF_F32, 0, 0.5, "圆角，占短边的比例 0~0.5"),
+};
+const ReflStruct REFL_ADJUST = { "ImageAdjust", ADJUST_FIELDS, (int)UW_ARRAY_COUNT(ADJUST_FIELDS) };
+
 static const ReflField LAYER_FIELDS[] = {
     RF(UwLayer, id, RF_ID, 0, 0, "图层 ID (只读)"),
     RF(UwLayer, name, RF_STR, 0, 0, "图层名称"),
@@ -140,16 +166,20 @@ static const ReflField LAYER_FIELDS[] = {
     ENUMF(UwLayer, loop, ENUM_ANIM_LOOP, UW_LOOP_COUNT, "循环动画: float 漂浮 / breathe 呼吸缩放 / pulse 明暗脉动 / sway 摇摆 / rotate 旋转 / marquee 跑马灯滚动 / shine 扫光"),
     RF(UwLayer, loop_speed, RF_F32, 0, 10, "循环动画速度"),
     RF(UwLayer, loop_amount, RF_F32, 0, 1, "循环动画幅度"),
-    RF(UwLayer, asset, RF_ID, 0, 0, "图片/视频素材 ID"),
+    RF(UwLayer, asset, RF_ID, 0, 0, "图片/视频素材 ID；互动组件 (script) 图层：脚本素材 ID"),
     ENUMF(UwLayer, fit, ENUM_FIT, UW_FIT_COUNT, "素材在图层框内的适配"),
     RF(UwLayer, video_mute, RF_BOOL, 0, 0, "视频图层静音"),
     RF(UwLayer, video_volume, RF_F32, 0, 2, "视频图层音量"),
     RFS(UwLayer, text, &REFL_TEXT, "文字属性(文字图层)"),
+    RF(UwLayer, anim_code, RF_ISTR, 0, 0, "自定义动画源码 (Lua，见 get_animation_source)：每帧在内置动画之后运行，修改 x / y / scale / rotation / opacity。建议用 set_animation_code 设置（会先检查）"),
+    RFS(UwLayer, adjust, &REFL_ADJUST, "图片编辑(图片图层)：裁切、翻转、亮度 / 对比度 / 饱和度 / 色相、换色、圆角；不改动素材本身"),
     ENUMF(UwLayer, effect, ENUM_EFFECT, UW_FX_COUNT, "程序化动效类型(动效图层)"),
     RFA(UwLayer, fx, RF_F32ARR, 8, "动效参数 [速度, 密度, 大小, 强度, ...] 各 0~2"),
     RFA(UwLayer, fx_colors, RF_COLORARR, 4, "动效配色(最多 4 色)"),
+    RF(UwLayer, fx_code, RF_ISTR, 0, 0, "自定义动效源码 (HLSL，见 get_effect_source)；有内容时代替 effect，空字符串 = 用回内置动效。建议用 set_effect_code 设置（会先检查能否编译）"),
     RF(UwLayer, shape_color, RF_COLOR, 0, 0, "形状图层填充色"),
     RF(UwLayer, shape_radius, RF_F32, 0, 2000, "形状圆角"),
+    RF(UwLayer, params, RF_JSON, 0, 0, "互动组件的参数值 (对象；有哪些参数由脚本声明，见 get_script_info)"),
     RF(UwLayer, role, RF_ID, 0, 0, "模板内容角色 (title 标题 / subtitle 副标题 / logo / slogan ...)：换模板时用户填写的内容按角色带到新模板"),
     RF(UwLayer, from_template, RF_BOOL, 0, 0, "由模板创建 (换模板时会被新模板替换；用户自己添加的图层会保留)"),
     RF(UwLayer, tpl_sig, RF_INT, 0, 0x7FFFFFFF, "模板原始内容签名 (内部使用)"),
@@ -166,6 +196,7 @@ static const ReflField WALLBG_FIELDS[] = {
     ENUMF(UwWallBg, effect, ENUM_EFFECT, UW_FX_COUNT, "动效类型"),
     RFA(UwWallBg, fx, RF_F32ARR, 8, "动效参数 [速度, 密度, 大小, 强度, ...]"),
     RFA(UwWallBg, fx_colors, RF_COLORARR, 4, "动效配色"),
+    RF(UwWallBg, fx_code, RF_ISTR, 0, 0, "自定义动效源码 (HLSL，见 get_effect_source)；有内容时代替 effect，空字符串 = 用回内置动效。建议用 set_effect_code 设置"),
     RF(UwWallBg, ambient, RF_F32, 0, 1, "主视频氛围光延伸强度"),
     RF(UwWallBg, ambient_reach, RF_F32, 0, 1, "氛围光延伸距离(占墙宽比例)"),
     ENUMF(UwWallBg, custom_type, ENUM_BG, UW_BG_COUNT, "切回自定义内容时恢复的背景类型"),
@@ -188,6 +219,10 @@ yyjson_mut_val *clip_to_json(yyjson_mut_doc *doc, const UwClip *c) { return refl
 
 yyjson_mut_val *layer_to_json(yyjson_mut_doc *doc, const UwLayer *l) {
     yyjson_mut_val *o = refl_to_json(doc, &REFL_LAYER, l);
+    {   /* untouched pictures (and every other layer type) carry no "adjust" */
+        static const UwImgAdj none;
+        if (l->type != UW_LAYER_IMAGE || !memcmp(&l->adjust, &none, sizeof none)) yyjson_mut_obj_remove_key(o, "adjust");
+    }
     yyjson_mut_val *keys = NULL;
     for (int p = 0; p < UW_PROP_COUNT; p++) {
         size_t n = uw_vec_len(l->keys[p]);
@@ -214,6 +249,10 @@ yyjson_mut_val *asset_to_json(yyjson_mut_doc *doc, const UwAsset *a) {
     yyjson_mut_obj_add_strcpy(doc, o, "name", a->name ? a->name : "");
     if (a->src_path) yyjson_mut_obj_add_strcpy(doc, o, "src", a->src_path);
     if (a->blob) yyjson_mut_obj_add_strcpy(doc, o, "blob", a->blob);
+    if (a->type == UW_ASSET_SCRIPT) {      /* a script is its source text */
+        yyjson_mut_obj_add_strcpy(doc, o, "code", a->code ? a->code : "");
+        return o;
+    }
     yyjson_mut_obj_add_int(doc, o, "size", a->size);
     yyjson_mut_obj_add_uint(doc, o, "crc", a->crc);
     yyjson_mut_val *i = yyjson_mut_obj(doc);
@@ -235,6 +274,9 @@ yyjson_mut_val *asset_to_json(yyjson_mut_doc *doc, const UwAsset *a) {
     return o;
 }
 
+static yyjson_mut_val *walls_to_json(yyjson_mut_doc *doc, const UwWall *W);
+static void walls_from_json(UwWall *W, yyjson_val *walls, int version);
+
 yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_obj_add_str(doc, root, "format", "uwv");
@@ -255,7 +297,28 @@ yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
         for (int k = 0; k < 4; k++) yyjson_mut_arr_add_real(doc, vf, p->vframe[k]);
         yyjson_mut_obj_add_val(doc, cv, "video_frame", vf);
     }
-    if (p->bars_follow) yyjson_mut_obj_add_str(doc, cv, "bars_follow", "clip");
+    if (p->bars_follow) {
+        static const char *tm[] = { "transition", "timed", "cut" }, *em[] = { "smooth", "linear", "out", "back" };
+        yyjson_mut_obj_add_str(doc, cv, "bars_follow", "clip");
+        yyjson_mut_obj_add_str(doc, cv, "bars_transition", tm[UW_CLAMP(p->bars_trans, 0, 2)]);
+        yyjson_mut_obj_add_real(doc, cv, "bars_duration", p->bars_trans_dur);
+        yyjson_mut_obj_add_str(doc, cv, "bars_ease", em[UW_CLAMP(p->bars_ease, 0, 3)]);
+    }
+    if (p->corner[0] > 0 || p->corner[1] > 0) {
+        yyjson_mut_val *ca = yyjson_mut_arr(doc);
+        yyjson_mut_arr_add_int(doc, ca, p->corner[0]);
+        yyjson_mut_arr_add_int(doc, ca, p->corner[1]);
+        yyjson_mut_obj_add_val(doc, cv, "corners", ca);
+    }
+    if (p->corner_lock) yyjson_mut_obj_add_bool(doc, cv, "corner_lock", true);
+    if (p->corner_hide) yyjson_mut_obj_add_bool(doc, cv, "corner_hide", true);
+    if (p->split_lock) yyjson_mut_obj_add_bool(doc, cv, "split_lock", true);
+    if (p->frame_lock) yyjson_mut_obj_add_bool(doc, cv, "frame_lock", true);
+    {
+        UwWarp def;
+        project_defaults_warp(&def);
+        if (memcmp(&def, &p->warp, sizeof def)) yyjson_mut_obj_add_val(doc, cv, "warp", warp_to_json(doc, &p->warp));
+    }
     yyjson_mut_obj_add_val(doc, root, "canvas", cv);
     yyjson_mut_val *tr = yyjson_mut_arr(doc);
     for (size_t i = 0; i < uw_vec_len(p->tracks); i++) yyjson_mut_arr_append(tr, refl_to_json(doc, &REFL_TRACK, &p->tracks[i]));
@@ -278,15 +341,56 @@ yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
     yyjson_mut_val *cl = yyjson_mut_arr(doc);
     for (size_t i = 0; i < uw_vec_len(p->clips); i++) yyjson_mut_arr_append(cl, clip_to_json(doc, &p->clips[i]));
     yyjson_mut_obj_add_val(doc, root, "clips", cl);
+    yyjson_mut_obj_add_val(doc, root, "walls", walls_to_json(doc, p->walls));
+    if (uw_vec_len(p->scenes)) {
+        /* the walls above are the scene being edited; the others carry their own */
+        yyjson_mut_val *sa = yyjson_mut_arr(doc);
+        for (size_t i = 0; i < uw_vec_len(p->scenes); i++) {
+            yyjson_mut_val *so = yyjson_mut_obj(doc);
+            yyjson_mut_obj_add_strcpy(doc, so, "id", p->scenes[i].id);
+            yyjson_mut_obj_add_strcpy(doc, so, "name", p->scenes[i].name);
+            if ((int)i == p->scene_cur) yyjson_mut_obj_add_bool(doc, so, "current", true);
+            else yyjson_mut_obj_add_val(doc, so, "walls", walls_to_json(doc, p->scenes[i].walls));
+            yyjson_mut_arr_append(sa, so);
+        }
+        yyjson_mut_obj_add_val(doc, root, "scenes", sa);
+    }
+    if (uw_vec_len(p->plugins)) {
+        yyjson_mut_val *pa = yyjson_mut_arr(doc);
+        for (size_t i = 0; i < uw_vec_len(p->plugins); i++) yyjson_mut_arr_append(pa, plugin_to_json(doc, &p->plugins[i], true));
+        yyjson_mut_obj_add_val(doc, root, "plugins", pa);
+    }
+    if (uw_vec_len(p->scripts)) {
+        /* interactive part: director scripts (components are script layers, the code is in "assets") */
+        yyjson_mut_val *io = yyjson_mut_obj(doc);
+        yyjson_mut_obj_add_int(doc, io, "api", 1);
+        yyjson_mut_val *sa = yyjson_mut_arr(doc);
+        for (size_t i = 0; i < uw_vec_len(p->scripts); i++) {
+            yyjson_mut_val *so = yyjson_mut_obj(doc);
+            yyjson_mut_obj_add_strcpy(doc, so, "asset", p->scripts[i].asset);
+            yyjson_mut_obj_add_bool(doc, so, "enabled", p->scripts[i].enabled);
+            yyjson_doc *pd = p->scripts[i].params && p->scripts[i].params[0] ? yyjson_read(p->scripts[i].params, strlen(p->scripts[i].params), 0) : NULL;
+            yyjson_mut_obj_add_val(doc, so, "params", pd ? yyjson_val_mut_copy(doc, yyjson_doc_get_root(pd)) : yyjson_mut_obj(doc));
+            if (pd) yyjson_doc_free(pd);
+            yyjson_mut_arr_append(sa, so);
+        }
+        yyjson_mut_obj_add_val(doc, io, "scripts", sa);
+        yyjson_mut_obj_add_val(doc, root, "interactive", io);
+    }
+    return root;
+}
+
+static yyjson_mut_val *walls_to_json(yyjson_mut_doc *doc, const UwWall *W) {
     yyjson_mut_val *walls = yyjson_mut_obj(doc);
     for (int w = 0; w < UW_REGION_COUNT; w++) {
         yyjson_mut_val *wo = yyjson_mut_obj(doc);
-        yyjson_mut_obj_add_val(doc, wo, "bg", refl_to_json(doc, &REFL_WALLBG, &p->walls[w].bg));
+        yyjson_mut_obj_add_val(doc, wo, "bg", refl_to_json(doc, &REFL_WALLBG, &W[w].bg));
         yyjson_mut_val *ls = yyjson_mut_arr(doc);
-        for (size_t i = 0; i < uw_vec_len(p->walls[w].layers); i++) yyjson_mut_arr_append(ls, layer_to_json(doc, &p->walls[w].layers[i]));
+        for (size_t i = 0; i < uw_vec_len(W[w].layers); i++) yyjson_mut_arr_append(ls, layer_to_json(doc, &W[w].layers[i]));
         yyjson_mut_obj_add_val(doc, wo, "layers", ls);
-        const UwWall *wl = &p->walls[w];
+        const UwWall *wl = &W[w];
         if (wl->mode != UW_REGION_FOLLOW) yyjson_mut_obj_add_str(doc, wo, "mode", ENUM_REGION_MODE[wl->mode]);
+        if (wl->join) yyjson_mut_obj_add_bool(doc, wo, "join", true);
         if (wl->tpl_name[0]) yyjson_mut_obj_add_strcpy(doc, wo, "template", wl->tpl_name);
         if (uw_vec_len(wl->content)) {
             yyjson_mut_val *ca = yyjson_mut_arr(doc);
@@ -301,8 +405,119 @@ yyjson_mut_val *project_to_json_val(yyjson_mut_doc *doc, const UwProject *p) {
         }
         yyjson_mut_obj_add_val(doc, walls, ENUM_WALL[w], wo);
     }
-    yyjson_mut_obj_add_val(doc, root, "walls", walls);
-    return root;
+    return walls;
+}
+
+static const char *jstr(yyjson_val *o, const char *k);
+static bool jbool(yyjson_val *o, const char *k, bool def);
+
+/* W holds defaults already (project_walls_defaults) */
+static void walls_from_json(UwWall *W, yyjson_val *walls, int version) {
+    size_t i, n;
+    yyjson_val *it;
+    for (int w = 0; w < UW_REGION_COUNT && walls; w++) {
+        yyjson_val *wo = yyjson_obj_get(walls, ENUM_WALL[w]);
+        if (!wo) continue;
+        yyjson_val *bg = yyjson_obj_get(wo, "bg");
+        if (bg) refl_from_json(&REFL_WALLBG, &W[w].bg, bg, NULL, 0);
+        yyjson_val *ls = yyjson_obj_get(wo, "layers");
+        yyjson_arr_foreach(ls, i, n, it) {
+            int ti = refl_enum_parse(ENUM_LAYER_TYPE, UW_LAYER_TYPE_COUNT, jstr(it, "type"));
+            UwLayer l;
+            project_defaults_layer(&l, (UwLayerType)(ti < 0 ? 0 : ti));
+            layer_from_json(&l, it, NULL, 0);
+            uw_vec_push(W[w].layers, l);
+        }
+        if (version < 2)   /* before roles existed every layer was replaced by the next template */
+            for (size_t k = 0; k < uw_vec_len(W[w].layers); k++) W[w].layers[k].from_template = true;
+        int md = refl_enum_parse(ENUM_REGION_MODE, UW_REGION_MODE_COUNT, jstr(wo, "mode"));
+        W[w].mode = (UwRegionMode)(md < 0 ? 0 : md);
+        W[w].join = uw_region_is_bar((UwWallId)w) && jbool(wo, "join", false);
+        snprintf(W[w].tpl_name, sizeof W[w].tpl_name, "%s", jstr(wo, "template") ? jstr(wo, "template") : "");
+        yyjson_val *ca = yyjson_obj_get(wo, "content");
+        size_t ci, cn;
+        yyjson_val *cv;
+        yyjson_arr_foreach(ca, ci, cn, cv) project_role_content_set(&W[w], jstr(cv, "role"), jstr(cv, "text"), jstr(cv, "asset"));
+    }
+}
+
+/* Replaces one region (background, layers, mode, join) from its JSON source - what get_source gives for a wall. */
+bool project_wall_replace(UwProject *p, UwWallId w, yyjson_val *src, char *err, size_t errn) {
+    if ((int)w < 0 || w >= UW_REGION_COUNT || !yyjson_is_obj(src)) { snprintf(err, errn, "需要一个对象：{bg, layers, ...}"); return false; }
+    yyjson_val *bgv = yyjson_obj_get(src, "bg"), *ls = yyjson_obj_get(src, "layers"), *it;
+    UwWallBg bg;
+    project_defaults_wallbg(&bg);
+    if (bgv && !refl_from_json(&REFL_WALLBG, &bg, bgv, err, errn)) return false;
+    size_t i, n;
+    yyjson_arr_foreach(ls, i, n, it) {
+        const char *ty = jstr(it, "type");
+        if (!ty || refl_enum_parse(ENUM_LAYER_TYPE, UW_LAYER_TYPE_COUNT, ty) < 0) { snprintf(err, errn, "第 %d 个图层：type 需要 image / text / video / effect / shape / script", (int)i + 1); return false; }
+        UwLayer tmp;
+        project_defaults_layer(&tmp, (UwLayerType)refl_enum_parse(ENUM_LAYER_TYPE, UW_LAYER_TYPE_COUNT, ty));
+        char e2[200] = "";
+        bool ok = layer_from_json(&tmp, it, e2, sizeof e2);
+        project_layer_free(&tmp);
+        if (!ok) { snprintf(err, errn, "第 %d 个图层：%s", (int)i + 1, e2); return false; }
+    }
+    UwWall one[UW_REGION_COUNT];
+    memset(one, 0, sizeof one);
+    one[w] = p->walls[w];
+    one[w].layers = NULL;
+    one[w].content = NULL;
+    project_defaults_wallbg(&one[w].bg);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_val(doc, root, ENUM_WALL[w], yyjson_val_mut_copy(doc, src));
+    yyjson_doc *rd = yyjson_mut_doc_imut_copy(doc, NULL);
+    if (rd) walls_from_json(one, yyjson_doc_get_root(rd), UW_PROJECT_VERSION);
+    if (rd) yyjson_doc_free(rd);
+    yyjson_mut_doc_free(doc);
+    /* the old content goes, the new one gets ids of its own where they are missing or taken */
+    for (size_t k = 0; k < uw_vec_len(p->walls[w].layers); k++) project_layer_free(&p->walls[w].layers[k]);
+    uw_vec_free(p->walls[w].layers);
+    for (size_t k = 0; k < uw_vec_len(p->walls[w].content); k++) uw_free(p->walls[w].content[k].text);
+    uw_vec_free(p->walls[w].content);
+    p->walls[w] = one[w];
+    for (size_t k = 0; k < uw_vec_len(p->walls[w].layers); k++) {
+        UwLayer *l = &p->walls[w].layers[k];
+        bool taken = !l->id[0];
+        for (int r = 0; r < UW_REGION_COUNT && !taken; r++)
+            for (size_t q = 0; q < uw_vec_len(p->walls[r].layers) && !taken; q++)
+                if (&p->walls[r].layers[q] != l && !strcmp(p->walls[r].layers[q].id, l->id)) taken = true;
+        if (taken) project_new_id(p, "L", l->id);
+    }
+    return true;
+}
+
+/* a copy of scene walls (through JSON, like project_clone) */
+void project_walls_copy(UwWall *dst, const UwWall *src) {
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc_set_root(doc, walls_to_json(doc, src));
+    yyjson_doc *rd = yyjson_mut_doc_imut_copy(doc, NULL);
+    project_walls_defaults(dst);
+    if (rd) walls_from_json(dst, yyjson_doc_get_root(rd), UW_PROJECT_VERSION);
+    if (rd) yyjson_doc_free(rd);
+    yyjson_mut_doc_free(doc);
+}
+
+int project_scene_add(UwProject *p, const char *name, int copy_from) {
+    if (!uw_vec_len(p->scenes)) {           /* the design so far becomes scene 0 */
+        UwScene first;
+        memset(&first, 0, sizeof first);
+        project_new_id(p, "sc", first.id);
+        snprintf(first.name, sizeof first.name, "默认");
+        uw_vec_push(p->scenes, first);
+        p->scene_cur = 0;
+    }
+    UwScene sc;
+    memset(&sc, 0, sizeof sc);
+    project_new_id(p, "sc", sc.id);
+    snprintf(sc.name, sizeof sc.name, "%s", name && name[0] ? name : "新场景");
+    if (copy_from == -2) project_walls_defaults(sc.walls);
+    else project_walls_copy(sc.walls, project_scene_walls(p, copy_from < 0 ? p->scene_cur : copy_from));
+    uw_vec_push(p->scenes, sc);
+    return (int)uw_vec_len(p->scenes) - 1;
 }
 
 char *project_to_json(const UwProject *p, bool compact) {
@@ -314,6 +529,37 @@ char *project_to_json(const UwProject *p, bool compact) {
 }
 
 /* ---- readers ---------------------------------------------------------------------------- */
+yyjson_mut_val *warp_to_json(yyjson_mut_doc *doc, const UwWarp *w) {
+    yyjson_mut_val *o = yyjson_mut_obj(doc);
+    yyjson_mut_obj_add_bool(doc, o, "enabled", w->on);
+    yyjson_mut_obj_add_real(doc, o, "eye_distance", round(w->eye_dist * 1000.0) / 1000.0);
+    yyjson_mut_obj_add_real(doc, o, "eye_height", round(w->eye_y * 1000.0) / 1000.0);
+    static const char *side[] = { "left", "right" };
+    for (int i = 0; i < 2; i++) {
+        yyjson_mut_val *c = yyjson_mut_obj(doc);
+        yyjson_mut_obj_add_real(doc, c, "strength", round(w->strength[i] * 1000.0) / 1000.0);
+        yyjson_mut_obj_add_real(doc, c, "range_center", round(w->range_in[i]));
+        yyjson_mut_obj_add_real(doc, c, "range_wall", round(w->range_out[i]));
+        yyjson_mut_obj_add_val(doc, o, side[i], c);
+    }
+    return o;
+}
+
+void warp_from_json(UwWarp *w, yyjson_val *v) {
+    if (!yyjson_is_obj(v)) return;
+    yyjson_val *x;
+    if ((x = yyjson_obj_get(v, "enabled"))) w->on = yyjson_get_bool(x);
+    if (yyjson_is_num(x = yyjson_obj_get(v, "eye_distance"))) w->eye_dist = (f32)UW_CLAMP(yyjson_get_num(x), 0.05, 5.0);
+    if (yyjson_is_num(x = yyjson_obj_get(v, "eye_height"))) w->eye_y = (f32)UW_CLAMP(yyjson_get_num(x), 0.0, 1.0);
+    static const char *side[] = { "left", "right" };
+    for (int i = 0; i < 2; i++) {
+        yyjson_val *c = yyjson_obj_get(v, side[i]);
+        if (yyjson_is_num(x = yyjson_obj_get(c, "strength"))) w->strength[i] = (f32)UW_CLAMP(yyjson_get_num(x), -2.0, 2.0);
+        if (yyjson_is_num(x = yyjson_obj_get(c, "range_center"))) w->range_in[i] = (f32)UW_CLAMP(yyjson_get_num(x), 10.0, 4000.0);
+        if (yyjson_is_num(x = yyjson_obj_get(c, "range_wall"))) w->range_out[i] = (f32)UW_CLAMP(yyjson_get_num(x), 10.0, 4000.0);
+    }
+}
+
 static f64 jnum(yyjson_val *o, const char *k, f64 def) {
     yyjson_val *v = yyjson_obj_get(o, k);
     return yyjson_is_num(v) ? yyjson_get_num(v) : def;
@@ -360,6 +606,7 @@ static void asset_from_json(UwAsset *a, yyjson_val *o) {
     a->name = uw_strdup(jstr(o, "name") ? jstr(o, "name") : "");
     if (jstr(o, "src")) a->src_path = uw_strdup(jstr(o, "src"));
     if (jstr(o, "blob")) a->blob = uw_strdup(jstr(o, "blob"));
+    if (a->type == UW_ASSET_SCRIPT) a->code = uw_strdup(jstr(o, "code") ? jstr(o, "code") : "");
     a->size = (i64)jnum(o, "size", 0);
     a->crc = (u32)jnum(o, "crc", 0);
     yyjson_val *i = yyjson_obj_get(o, "info");
@@ -409,6 +656,18 @@ UwProject *project_from_json(const char *json, size_t len, char *err, size_t err
         if (yyjson_arr_size(vf) == 4)
             for (int k = 0; k < 4; k++) p->vframe[k] = (f32)yyjson_get_num(yyjson_arr_get(vf, (size_t)k));
         p->bars_follow = jstr(cv, "bars_follow") && !strcmp(jstr(cv, "bars_follow"), "clip") ? 1 : 0;
+        const char *bt = jstr(cv, "bars_transition"), *be = jstr(cv, "bars_ease");
+        p->bars_trans = bt && !strcmp(bt, "timed") ? 1 : bt && !strcmp(bt, "cut") ? 2 : 0;
+        p->bars_trans_dur = (f32)UW_CLAMP(jnum(cv, "bars_duration", 0.8), 0.05, 10.0);
+        p->bars_ease = be && !strcmp(be, "linear") ? 1 : be && !strcmp(be, "out") ? 2 : be && !strcmp(be, "back") ? 3 : 0;
+        yyjson_val *ca = yyjson_obj_get(cv, "corners");
+        if (yyjson_arr_size(ca) == 2)
+            for (int k = 0; k < 2; k++) p->corner[k] = UW_CLAMP((int)yyjson_get_num(yyjson_arr_get(ca, (size_t)k)), 0, p->canvas_w);
+        p->corner_lock = jbool(cv, "corner_lock", false);
+        p->corner_hide = jbool(cv, "corner_hide", false);
+        p->split_lock = jbool(cv, "split_lock", false);
+        p->frame_lock = jbool(cv, "frame_lock", false);
+        warp_from_json(&p->warp, yyjson_obj_get(cv, "warp"));
     }
     {
         size_t ti, tn;
@@ -463,29 +722,50 @@ UwProject *project_from_json(const char *json, size_t len, char *err, size_t err
         refl_from_json(&REFL_CLIP, &c, it, NULL, 0);
         uw_vec_push(p->clips, c);
     }
-    yyjson_val *walls = yyjson_obj_get(root, "walls");
-    for (int w = 0; w < UW_REGION_COUNT && walls; w++) {
-        yyjson_val *wo = yyjson_obj_get(walls, ENUM_WALL[w]);
-        if (!wo) continue;
-        yyjson_val *bg = yyjson_obj_get(wo, "bg");
-        if (bg) refl_from_json(&REFL_WALLBG, &p->walls[w].bg, bg, NULL, 0);
-        yyjson_val *ls = yyjson_obj_get(wo, "layers");
-        yyjson_arr_foreach(ls, i, n, it) {
-            int ti = refl_enum_parse(ENUM_LAYER_TYPE, UW_LAYER_TYPE_COUNT, jstr(it, "type"));
-            UwLayer l;
-            project_defaults_layer(&l, (UwLayerType)(ti < 0 ? 0 : ti));
-            layer_from_json(&l, it, NULL, 0);
-            uw_vec_push(p->walls[w].layers, l);
+    walls_from_json(p->walls, yyjson_obj_get(root, "walls"), p->version);
+    {
+        yyjson_val *sv;
+        size_t si, sn;
+        int cur = -1;
+        yyjson_arr_foreach(yyjson_obj_get(root, "scenes"), si, sn, sv) {
+            UwScene sc;
+            memset(&sc, 0, sizeof sc);
+            snprintf(sc.id, UW_ID_LEN, "%s", jstr(sv, "id") ? jstr(sv, "id") : "");
+            snprintf(sc.name, sizeof sc.name, "%s", jstr(sv, "name") ? jstr(sv, "name") : "场景");
+            if (!sc.id[0]) continue;
+            if (jbool(sv, "current", false) && cur < 0) cur = (int)uw_vec_len(p->scenes);
+            else { project_walls_defaults(sc.walls); walls_from_json(sc.walls, yyjson_obj_get(sv, "walls"), p->version); }
+            uw_vec_push(p->scenes, sc);
         }
-        if (p->version < 2)   /* before roles existed every layer was replaced by the next template */
-            for (size_t i = 0; i < uw_vec_len(p->walls[w].layers); i++) p->walls[w].layers[i].from_template = true;
-        int md = refl_enum_parse(ENUM_REGION_MODE, UW_REGION_MODE_COUNT, jstr(wo, "mode"));
-        p->walls[w].mode = (UwRegionMode)(md < 0 ? 0 : md);
-        snprintf(p->walls[w].tpl_name, sizeof p->walls[w].tpl_name, "%s", jstr(wo, "template") ? jstr(wo, "template") : "");
-        yyjson_val *ca = yyjson_obj_get(wo, "content");
-        size_t ci, cn;
-        yyjson_val *cv;
-        yyjson_arr_foreach(ca, ci, cn, cv) project_role_content_set(&p->walls[w], jstr(cv, "role"), jstr(cv, "text"), jstr(cv, "asset"));
+        if (uw_vec_len(p->scenes) == 1) { project_walls_free(p->scenes[0].walls); uw_vec_free(p->scenes); p->scenes = NULL; cur = 0; }
+        else if (uw_vec_len(p->scenes) && cur < 0) {      /* no scene marked: the root walls are scene 0's */
+            project_walls_free(p->scenes[0].walls);
+            cur = 0;
+        }
+        p->scene_cur = UW_MAX(cur, 0);
+    }
+    {
+        size_t pi, pn;
+        yyjson_val *pv;
+        yyjson_arr_foreach(yyjson_obj_get(root, "plugins"), pi, pn, pv) {
+            UwPlugin pl;
+            char perr[160];
+            if (plugin_from_json(&pl, pv, perr, sizeof perr)) uw_vec_push(p->plugins, pl);
+            else UW_LOGW("plugin skipped: %s", perr);
+        }
+    }
+    {
+        size_t si, sn;
+        yyjson_val *sv;
+        yyjson_arr_foreach(yyjson_obj_get(yyjson_obj_get(root, "interactive"), "scripts"), si, sn, sv) {
+            UwScriptRef r;
+            memset(&r, 0, sizeof r);
+            snprintf(r.asset, UW_ID_LEN, "%s", jstr(sv, "asset") ? jstr(sv, "asset") : "");
+            r.enabled = jbool(sv, "enabled", true);
+            yyjson_val *pv = yyjson_obj_get(sv, "params");
+            if (yyjson_is_obj(pv)) { char *js = yyjson_val_write(pv, 0, NULL); r.params = uw_strdup(js); free(js); }
+            if (r.asset[0]) uw_vec_push(p->scripts, r); else uw_free(r.params);
+        }
     }
     p->version = UW_PROJECT_VERSION;   /* migrated above */
     yyjson_doc_free(doc);
@@ -497,4 +777,98 @@ UwProject *project_clone(const UwProject *p) {
     UwProject *c = project_from_json(s, strlen(s), NULL, 0);
     free(s);
     return c;
+}
+
+/* ---- plugins ------------------------------------------------------------------------------------------------- */
+static const char *k_pp_types[] = { "slider", "toggle", "choice" };
+
+yyjson_mut_val *plugin_to_json(yyjson_mut_doc *doc, const UwPlugin *pl, bool with_code) {
+    yyjson_mut_val *o = yyjson_mut_obj(doc);
+    if (pl->id[0]) yyjson_mut_obj_add_strcpy(doc, o, "id", pl->id);
+    yyjson_mut_obj_add_strcpy(doc, o, "kind", pl->kind[0] ? pl->kind : "custom");
+    yyjson_mut_obj_add_strcpy(doc, o, "name", pl->name ? pl->name : "插件");
+    if (pl->desc) yyjson_mut_obj_add_strcpy(doc, o, "description", pl->desc);
+    yyjson_mut_obj_add_bool(doc, o, "enabled", pl->enabled);
+    yyjson_mut_val *pa = yyjson_mut_arr(doc), *vo = yyjson_mut_obj(doc);
+    for (int i = 0; i < pl->nparams; i++) {
+        const UwPluginParam *pp = &pl->params[i];
+        yyjson_mut_val *d = yyjson_mut_obj(doc);
+        yyjson_mut_obj_add_strcpy(doc, d, "name", pp->name);
+        yyjson_mut_obj_add_strcpy(doc, d, "label", pp->label);
+        yyjson_mut_obj_add_str(doc, d, "type", k_pp_types[UW_CLAMP(pp->type, 0, 2)]);
+        if (pp->type == UW_PP_SLIDER) { yyjson_mut_obj_add_real(doc, d, "min", pp->min); yyjson_mut_obj_add_real(doc, d, "max", pp->max); }
+        if (pp->type == UW_PP_CHOICE) yyjson_mut_obj_add_strcpy(doc, d, "options", pp->options);
+        yyjson_mut_obj_add_real(doc, d, "default", pp->def);
+        yyjson_mut_arr_append(pa, d);
+        yyjson_mut_obj_put(vo, yyjson_mut_strcpy(doc, pp->name), yyjson_mut_real(doc, pl->values[i]));   /* the key is copied: pl may not outlive doc */
+    }
+    yyjson_mut_obj_add_val(doc, o, "params", pa);
+    yyjson_mut_obj_add_val(doc, o, "values", vo);
+    if (pl->ncolors) {
+        yyjson_mut_val *ca = yyjson_mut_arr(doc);
+        for (int i = 0; i < pl->ncolors && i < 2; i++) {
+            yyjson_mut_val *co = yyjson_mut_obj(doc);
+            char hex[10];
+            refl_color_to_hex(pl->colors[i], hex);
+            yyjson_mut_obj_add_strcpy(doc, co, "label", pl->color_labels[i]);
+            yyjson_mut_obj_add_strcpy(doc, co, "value", hex);
+            yyjson_mut_arr_append(ca, co);
+        }
+        yyjson_mut_obj_add_val(doc, o, "colors", ca);
+    }
+    if (with_code && pl->code) yyjson_mut_obj_add_strcpy(doc, o, "code", pl->code);
+    return o;
+}
+
+static bool ident_ok(const char *s) {
+    if (!s || !s[0] || !(isalpha((unsigned char)s[0]) || s[0] == '_')) return false;
+    for (const char *q = s; *q; q++) if (!(isalnum((unsigned char)*q) || *q == '_')) return false;
+    return strlen(s) < 24;
+}
+
+bool plugin_from_json(UwPlugin *pl, yyjson_val *v, char *err, size_t errn) {
+    memset(pl, 0, sizeof *pl);
+    if (!yyjson_is_obj(v)) { snprintf(err, errn, "插件需要是对象"); return false; }
+    snprintf(pl->id, UW_ID_LEN, "%s", jstr(v, "id") ? jstr(v, "id") : "");
+    snprintf(pl->kind, sizeof pl->kind, "%s", jstr(v, "kind") ? jstr(v, "kind") : "custom");
+    pl->name = refl_intern(jstr(v, "name") ? jstr(v, "name") : "插件");
+    pl->desc = jstr(v, "description") ? refl_intern(jstr(v, "description")) : NULL;
+    pl->code = jstr(v, "code") && jstr(v, "code")[0] ? refl_intern(jstr(v, "code")) : NULL;
+    pl->enabled = jbool(v, "enabled", true);
+    yyjson_val *pa = yyjson_obj_get(v, "params"), *d, *vals = yyjson_obj_get(v, "values");
+    size_t i, n;
+    yyjson_arr_foreach(pa, i, n, d) {
+        if (pl->nparams >= UW_PLUGIN_PARAMS) { snprintf(err, errn, "参数最多 %d 个", UW_PLUGIN_PARAMS); return false; }
+        UwPluginParam *pp = &pl->params[pl->nparams];
+        const char *nm = jstr(d, "name");
+        if (!ident_ok(nm)) { snprintf(err, errn, "参数名 \"%s\" 无效：只能用英文字母、数字和下划线，并以字母开头（代码里用这个名字）", nm ? nm : ""); return false; }
+        for (int k = 0; k < pl->nparams; k++) if (!strcmp(pl->params[k].name, nm)) { snprintf(err, errn, "参数名 %s 重复", nm); return false; }
+        snprintf(pp->name, sizeof pp->name, "%s", nm);
+        snprintf(pp->label, sizeof pp->label, "%s", jstr(d, "label") ? jstr(d, "label") : nm);
+        const char *ty = jstr(d, "type");
+        pp->type = ty && !strcmp(ty, "toggle") ? UW_PP_TOGGLE : ty && !strcmp(ty, "choice") ? UW_PP_CHOICE : UW_PP_SLIDER;
+        snprintf(pp->options, sizeof pp->options, "%s", jstr(d, "options") ? jstr(d, "options") : "");
+        if (pp->type == UW_PP_CHOICE && !pp->options[0]) { snprintf(err, errn, "选项参数 %s 需要 options，例如 \"模糊|渐变\"", nm); return false; }
+        int nopt = 1;
+        for (const char *q = pp->options; *q; q++) if (*q == '|') nopt++;
+        pp->min = pp->type == UW_PP_SLIDER ? (f32)jnum(d, "min", 0) : 0;
+        pp->max = pp->type == UW_PP_SLIDER ? (f32)jnum(d, "max", 1) : pp->type == UW_PP_TOGGLE ? 1.0f : (f32)(nopt - 1);
+        if (pp->max <= pp->min) pp->max = pp->min + 1;
+        pp->def = (f32)UW_CLAMP(jnum(d, "default", pp->min), pp->min, pp->max);
+        yyjson_val *cur = yyjson_obj_get(vals, nm);
+        pl->values[pl->nparams] = cur && yyjson_is_num(cur) ? (f32)UW_CLAMP(yyjson_get_num(cur), pp->min, pp->max) : pp->def;
+        if (cur && yyjson_is_bool(cur)) pl->values[pl->nparams] = yyjson_get_bool(cur) ? 1.0f : 0.0f;
+        pl->nparams++;
+    }
+    yyjson_val *ca = yyjson_obj_get(v, "colors"), *co;
+    yyjson_arr_foreach(ca, i, n, co) {
+        if (pl->ncolors >= 2) break;
+        const char *hex = yyjson_is_str(co) ? yyjson_get_str(co) : jstr(co, "value");
+        UwColor c = uw_hex(0xFFFFFF, 1);
+        if (hex && !refl_color_from_hex(hex, &c)) { snprintf(err, errn, "颜色 %s 无效（#RRGGBB）", hex); return false; }
+        snprintf(pl->color_labels[pl->ncolors], sizeof pl->color_labels[0], "%s", !yyjson_is_str(co) && jstr(co, "label") ? jstr(co, "label") : pl->ncolors ? "颜色 2" : "颜色 1");
+        pl->colors[pl->ncolors++] = c;
+    }
+    plugins_upgrade(pl);        /* a built-in saved by an older version follows the current built-in parameters */
+    return true;
 }

@@ -60,6 +60,7 @@ bool ui_needs_redraw(void);             /* animations / caret / tooltips pending
 void ui_request_redraw(void);
 void ui_request_redraw_at(f64 t);       /* schedule a frame (time base: uw_time_now / ui_time) */
 bool ui_want_keyboard(void);            /* a text field has focus */
+bool ui_has_focus(const char *id);      /* this text field / area has the keyboard */
 bool ui_mouse_captured(void);           /* a widget is dragging */
 f64  ui_time(void);
 f32  ui_dt(void);
@@ -83,6 +84,7 @@ void ui_consume_wheel(void);
 /* ---- interaction ------------------------------------------------------------------------------ */
 typedef struct UiState {
     bool hovered;        /* pointer over (and nothing captured)          */
+    bool within;         /* hovered, or the pointer is on a control inside this element (rows with buttons) */
     bool active;         /* pressed on this element and still held        */
     bool pressed;        /* went down this frame                          */
     bool clicked;        /* released over the element after pressing it   */
@@ -100,7 +102,12 @@ f32     ui_anim(u32 id, int slot, f32 target, f32 speed);   /* exponential appro
 void    ui_set_active(u32 id);
 u32     ui_active_id(void);
 void    ui_set_cursor(int cursor);
-void    ui_tooltip_for(Clay_ElementId id, const char *text);
+void    ui_tooltip_for(Clay_ElementId id, const char *text);       /* after 0.5 s; long text wraps, "\n" starts a new line */
+void    ui_tooltip_for_ex(Clay_ElementId id, const char *text, f32 delay_s);
+/* A small (?) icon: the explanation shows when the pointer rests on it. Use it instead of grey helper text. */
+void    ui_help(const char *id, const char *text);
+/* Scrollbar for a vertical scroll container (call right after the container; shows only when the content overflows). */
+bool    ui_scrollbar(Clay_ElementId scroll_id);                 /* true while the user drags it */
 
 /* Window chrome hit testing (title bar interactive regions) */
 void    ui_titlebar_set(UwRect bar);
@@ -143,11 +150,19 @@ bool ui_dropdown(const char *id, int *v, const char *const *items, int n);
 bool ui_text_input(const char *id, char *buf, int cap, const char *placeholder);
 bool ui_text_area(const char *id, char *buf, int cap, const char *placeholder, f32 min_h_dp, f32 max_h_dp, bool *submitted);
 bool ui_color_button(const char *id, UwColor *c);
+/* Code editor (monospace, line numbers, Lua colouring, Tab / Shift+Tab, auto-indent, undo / redo, Ctrl+S).
+   error_line > 0 is highlighted. Returns true when the text changed; *save is set on Ctrl+S. One per screen. */
+bool ui_code_editor(const char *id, char *buf, int cap, int error_line, f32 height_px, bool *save);
+void ui_code_editor_info(int *line, int *col, int *lines);   /* caret position of the last drawn code editor */
+void ui_code_editor_goto(const char *id, const char *buf, int line);   /* caret to the start of `line` (1-based) + focus */
+void ui_code_editor_reset(void);                              /* forget the undo history (a new document) */
 bool ui_tabs(const char *id, int *active, const char *const *labels, const char *const *icons, int n);
 bool ui_section_begin(const char *id, const char *title, const char *icon, bool default_open);
 void ui_section_end(void);
 void ui_prop_begin(const char *label);
 void ui_prop_end(void);
+void ui_prop_help(const char *text);     /* before ui_prop_begin: a (?) with this explanation at the end of that row */
+void ui_prop_help_flush(void);           /* shows it right here when no property row took it */
 void ui_badge(const char *text, UwColor bg, UwColor fg);
 void ui_progress(f32 t);
 void ui_kbd(const char *keys);

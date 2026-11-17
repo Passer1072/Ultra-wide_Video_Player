@@ -23,6 +23,11 @@ static void frame_info(ApiCall *c) {
     yyjson_mut_obj_add_int(c->doc, c->out, "bar_left_width", (i64)lroundf(project_wall_rect(p, UW_ZONE_BAR_LEFT).w));
     yyjson_mut_obj_add_int(c->doc, c->out, "bar_right_width", (i64)lroundf(project_wall_rect(p, UW_ZONE_BAR_RIGHT).w));
     yyjson_mut_obj_add_str(c->doc, c->out, "bars_follow", p->bars_follow ? "clip" : "frame");
+    if (p->bars_follow) {
+        yyjson_mut_obj_add_str(c->doc, c->out, "bars_transition", p->bars_trans == 1 ? "timed" : p->bars_trans == 2 ? "cut" : "transition");
+        yyjson_mut_obj_add_real(c->doc, c->out, "bars_duration", p->bars_trans_dur);
+        yyjson_mut_obj_add_str(c->doc, c->out, "bars_ease", p->bars_ease == 1 ? "linear" : p->bars_ease == 2 ? "out" : p->bars_ease == 3 ? "back" : "smooth");
+    }
     yyjson_mut_obj_add_str(c->doc, c->out, "note", "坐标相对中墙左上角 (像素)。中墙两侧区域填满画面框左右两边的空间。");
 }
 
@@ -30,6 +35,8 @@ static bool cmd_get_video_frame(ApiCall *c) { frame_info(c); return true; }
 
 static bool cmd_set_video_frame(ApiCall *c) {
     UwProject *p = E->proj;
+    if (p->frame_lock && !api_bool(c, "unlock", false))
+        return api_fail(c, "用户锁定了视频画面框（防止误拖）。确实需要改时先问用户，同意后加 unlock:true 再调用");
     UwRect C = project_wall_rect(p, UW_WALL_CENTER), r = project_video_frame(p);
     if (api_has(c, "x")) r.x = C.x + (f32)api_num(c, "x", 0);
     if (api_has(c, "y")) r.y = C.y + (f32)api_num(c, "y", 0);
@@ -60,6 +67,10 @@ static bool cmd_set_video_frame(ApiCall *c) {
     if (geo) editor_set_video_frame_rect(r);   /* only bars_follow given: the frame stays as it is (auto / manual) */
     const char *bf = api_str(c, "bars_follow");
     if (bf) { p->bars_follow = !strcmp(bf, "clip") ? 1 : 0; editor_changed(false); }
+    const char *bt = api_str(c, "bars_transition"), *be = api_str(c, "bars_ease");
+    if (bt) { p->bars_trans = !strcmp(bt, "timed") ? 1 : !strcmp(bt, "cut") ? 2 : 0; editor_changed(false); }
+    if (api_has(c, "bars_duration")) { p->bars_trans_dur = (f32)UW_CLAMP(api_num(c, "bars_duration", 0.8), 0.05, 10.0); editor_changed(false); }
+    if (be) { p->bars_ease = !strcmp(be, "linear") ? 1 : !strcmp(be, "out") ? 2 : !strcmp(be, "back") ? 3 : 0; editor_changed(false); }
     frame_info(c);
     return true;
 }
@@ -75,11 +86,15 @@ static const ApiCmd k_frame[] = {
     { "get_video_frame", "中墙视频", API_READ, "查看中墙视频画面框 (所有片段共用的位置与大小) 和中墙两侧区域的宽度。", NULL, cmd_get_video_frame },
     { "set_video_frame", "中墙视频", 0,
       "设置中墙视频画面框 (像素，相对中墙左上角)：x / y / w / h 任意组合；ratio = video (跟随视频比例) 或 W:H (16:9、4:3、21:9、1:1)；"
-      "fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域跟随画面框) / clip (跟随当前片段)。"
+      "fill = height (铺满高度，例如 720P 放大到 1080) / wall (铺满中墙)；center = both / horizontal / vertical；bars_follow = frame (两侧区域宽度不变，片段比例不同时空余部分用模糊延伸填充；默认) / clip (两侧区域宽度跟随当前片段的画面，例如横屏后接竖屏时两侧区域变宽)。"
+      "bars_follow=clip 时宽度怎样变化：bars_transition = transition (跟随片段之间的转场，默认) / timed (片段开始后用 bars_duration 秒过渡) / cut (直接切换)；"
+      "bars_ease = smooth / linear / out (减速) / back (回弹)。某一段不想让两侧区域变化时，用 update_clip 把它的 bars_keep 设为 true。"
       "中墙两侧区域会自动填满画面框外的空间；单个片段可用 update_clip 的 own_frame + frame 设置独立位置。",
       S("{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"w\":{\"type\":\"number\"},\"h\":{\"type\":\"number\"},"
         "\"ratio\":{\"type\":\"string\"},\"fill\":{\"type\":\"string\",\"enum\":[\"height\",\"wall\"]},\"center\":{\"type\":\"string\",\"enum\":[\"both\",\"horizontal\",\"vertical\"]},"
-        "\"bars_follow\":{\"type\":\"string\",\"enum\":[\"frame\",\"clip\"]}}}"),
+        "\"bars_follow\":{\"type\":\"string\",\"enum\":[\"frame\",\"clip\"]},"
+        "\"bars_transition\":{\"type\":\"string\",\"enum\":[\"transition\",\"timed\",\"cut\"]},\"bars_duration\":{\"type\":\"number\"},"
+        "\"bars_ease\":{\"type\":\"string\",\"enum\":[\"smooth\",\"linear\",\"out\",\"back\"]}}}"),
       cmd_set_video_frame },
     { "reset_video_frame", "中墙视频", 0, "一键还原中墙视频画面框为自动 (按第一段视频的比例放到最大)。", NULL, cmd_reset_video_frame },
 };

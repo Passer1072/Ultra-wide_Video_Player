@@ -1087,7 +1087,7 @@ static void press(const TlHit *h, const UiMouse *m) {
     case H_HEAD:
         if (!row) break;
         if (h->btn >= 0) head_button(row, h->btn);
-        else if (row->kind == ROW_LAYER) editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id);
+        else if (row->kind == ROW_LAYER) { editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id); E->sel_from_list = true; }
         break;
     case H_V1: {
         UwClip *c = &p->clips[h->idx];
@@ -1121,6 +1121,7 @@ static void press(const TlHit *h, const UiMouse *m) {
         if (!row) break;
         UwLayer *l = &p->walls[row->wall].layers[row->index];
         editor_select(SEL_LAYER, (UwWallId)row->wall, l->id);
+        E->sel_from_list = true;
         if (editor_region_locked((UwWallId)row->wall) || h->zone < 0) { T.kind = TD_SEEK; break; }
         f64 ls, le;
         project_layer_range(p, l, &ls, &le);
@@ -1402,11 +1403,11 @@ void editor_timeline_body(void) {
             ui_popup_open_at("tl-track", m->x, m->y);
         } else if (h.kind == H_LAYER && h.row >= 0) {
             const TlRow *row = &g_rows[h.row];
-            editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id);
+            { editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id); E->sel_from_list = true; }
             editor_ui_context_menu(m->x, m->y);
         } else if (h.kind == H_HEAD && h.row >= 0 && g_rows[h.row].kind == ROW_LAYER) {
             const TlRow *row = &g_rows[h.row];
-            editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id);
+            { editor_select(SEL_LAYER, (UwWallId)row->wall, p->walls[row->wall].layers[row->index].id); E->sel_from_list = true; }
             editor_ui_context_menu(m->x, m->y);
         } else if (h.kind == H_RULER || h.kind == H_NONE || h.kind == H_LANE || h.kind == H_HEAD) {
             if (E->pro) ui_popup_open_at("tl-add", m->x, m->y);

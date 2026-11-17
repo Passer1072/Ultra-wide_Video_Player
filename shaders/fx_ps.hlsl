@@ -2,6 +2,8 @@
 // Procedural wall effects. Stateless: everything is a function of time.
 // g_p0 = (mode, time, speed, density)   g_p1 = (size, intensity, width_px, height_px)
 // g_color, g_color2, g_p2, g_p3 = palette colours (rgba)   g_yuv_r.x = opacity
+// g_yuv_g = (offset x, offset y, quad w, quad h) when the quad drawn is not the effect's own rectangle (joined regions:
+// the effect keeps the coordinates of its rectangle g_p1.zw while a larger / shifted quad is drawn); zero otherwise
 float hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
 float2 hash22(float2 p) { float n = hash21(p); return float2(n, hash21(p + n + 17.17)); }
 float noise(float2 p) {
@@ -28,7 +30,7 @@ float4 main(VSOut i) : SV_Target {
     int mode = (int)(g_p0.x + 0.5);
     float time = g_p0.y * g_p0.z;
     float density = g_p0.w, size = g_p1.x, inten = g_p1.y;
-    float2 px = i.local * g_p1.zw;              // pixel position inside the rect
+    float2 px = g_yuv_g.z > 0.5 ? i.local * g_yuv_g.zw + g_yuv_g.xy : i.local * g_p1.zw;   // pixel position inside the rect
     float2 q = px / 1080.0;                      // height-normalised coords
     float3 base = g_p3.rgb;                      // background colour
     float3 col = base;

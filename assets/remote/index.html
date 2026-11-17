@@ -84,6 +84,11 @@
     </div>
   </div>
 
+  <div class="card" id="ixcard" style="display:none">
+    <p class="lbl">互动</p>
+    <div id="ixbtns"></div>
+  </div>
+
   <div class="card">
     <p class="lbl">切换项目</p>
     <div id="lib"><div class="empty">未配置项目库文件夹</div></div>
@@ -113,7 +118,7 @@ async function api(path, body){
   if(r.status===429){showPin('尝试次数过多，请 1 分钟后再试');throw new Error('rate')}
   return r.json();
 }
-async function cmd(c, v, project){ try{ await api('/api/cmd',{cmd:c,value:v,project}); setTimeout(poll,150);}catch(e){} }
+async function cmd(c, v, project, name){ try{ await api('/api/cmd',{cmd:c,value:v,project,name}); setTimeout(poll,150);}catch(e){} }
 function volChange(v){ $('volv').textContent=v+'%'; clearTimeout(volTimer); volTimer=setTimeout(()=>cmd('volume', v/100),120); }
 function render(){
   $('title').textContent = S.title || '（未命名项目）';
@@ -128,6 +133,21 @@ function render(){
   $('pattern').classList.toggle('on', !!S.test_pattern);
   $('sched').style.display = S.schedule_enabled? '':'none';
   $('sched').classList.toggle('on', !!S.schedule_paused); $('sched').textContent = S.schedule_paused?'恢复定时计划':'暂停定时计划';
+  /* buttons declared by the interactive scripts of the project (uw.remote.button) */
+  const bs = S.buttons||[];
+  $('ixcard').style.display = bs.length? '' : 'none';
+  const key = JSON.stringify(bs);
+  if($('ixbtns').dataset.key !== key){
+    $('ixbtns').dataset.key = key; $('ixbtns').innerHTML = '';
+    let group = null, row = null;
+    bs.forEach(b=>{
+      if(b.group !== group || !row){ group = b.group;
+        if(group){ const g=document.createElement('div'); g.className='sub'; g.style.margin='8px 0 4px'; g.textContent=group; $('ixbtns').appendChild(g); }
+        row=document.createElement('div'); row.className='row'; row.style.flexWrap='wrap'; $('ixbtns').appendChild(row); }
+      const e=document.createElement('button'); e.className='btn'; e.style.flex='1 1 40%'; e.textContent=b.label||b.id;
+      e.onclick=()=>cmd('event',0,undefined,b.id); row.appendChild(e);
+    });
+  }
   const lib = S.library||[];
   $('lib').innerHTML = lib.length? '' : '<div class="empty">未配置项目库文件夹</div>';
   lib.forEach(p=>{const b=document.createElement('button');b.className='proj'+(p.path.toLowerCase()===String(S.project).toLowerCase()?' cur':'');

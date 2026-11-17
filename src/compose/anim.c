@@ -1,4 +1,5 @@
 #include "anim.h"
+#include "animcode.h"
 
 f32 anim_ease(UwEase e, f32 t) {
     t = uw_saturate(t);
@@ -112,5 +113,6 @@ void anim_eval(const UwProject *p, const UwLayer *l, f64 t, i64 iteration, Layer
     }
     default: break;
     }
+    if (l->anim_code) animcode_apply(l->anim_code, l, t, ft, iteration, o);      /* the layer's own animation code, last */
     o->opacity = uw_saturate(o->opacity);
 }
